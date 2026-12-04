@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { ANTHROPIC_MODEL } from "@/lib/anthropic";
+import { askClaude } from "@/lib/claude";
 import { addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
@@ -105,30 +105,11 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
     addCoachMessage("user", text).catch(() => {});
 
     try {
-      const apiMessages = updated.map(m => ({ role: m.role, content: m.content }));
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: JSON.stringify({
-          model: ANTHROPIC_MODEL,
-          max_tokens: 1024,
-          system: buildSystemPrompt(),
-          messages: apiMessages,
-        }),
-      });
-
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err?.error?.message || "API error");
-      }
-
-      const data = await response.json();
-      const reply = data.content.map(b => b.text || "").join("").trim();
+      // Send the most recent 40 messages (the server caps a request at 60), leaving out error notices.
+      // The conversation sent to Claude must start with something the golfer said.
+      const apiMessages = updated.filter(m => !m.error).slice(-40).map(m => ({ role: m.role, content: m.content }));
+      while (apiMessages.length && apiMessages[0].role !== "user") apiMessages.shift();
+      const reply = await askClaude({ system: buildSystemPrompt(), messages: apiMessages, maxTokens: 1024 });
       setMessages(prev => [...prev, { role: "assistant", content: reply, ts: Date.now() }]);
       addCoachMessage("assistant", reply).catch(() => {});
     } catch (e) {

@@ -262,7 +262,7 @@ export default function GolfQuiz() {
               <>
                 {error && (
                   <div style={{ background: "rgba(196,80,80,0.1)", border: "1px solid rgba(196,80,80,0.3)", borderRadius: "8px", padding: "0.875rem 1rem", marginBottom: "1rem", fontSize: "0.875rem", color: "#eb8f7a", fontFamily: "var(--font-body)" }}>
-                    ⚠️ {error} — Check your API key and try again.
+                    ⚠️ {error}
                   </div>
                 )}
                 <ReviewScreen answers={answers} onSubmit={handleGenerate} onBack={handleBack} />
