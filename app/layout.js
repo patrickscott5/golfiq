@@ -1,10 +1,7 @@
 // app/layout.js
-import { Amplify } from "aws-amplify";
-import { amplifyConfig } from "@/lib/cognito";
 import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
-Amplify.configure(amplifyConfig);
 
 export const metadata = {
   title: "GolfIQ",

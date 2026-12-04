@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 dev.log
 app/*-backup.txt
+
+# amplify
+.amplify
+amplify_outputs*
+amplifyconfiguration*
