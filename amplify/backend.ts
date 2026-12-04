@@ -20,11 +20,19 @@ backend.claude.addEnvironment('USER_POOL_CLIENT_ID', backend.auth.resources.user
 // A direct web address for the function. AWS's API service stops requests at 30 seconds, and a full
 // plan can take longer, so the app calls the function directly. The URL itself is public; the function
 // refuses any request without a valid GolfIQ sign-in token.
+// Which website may call it from a browser:
+//  - deployed by Amplify Hosting (AWS_APP_ID and AWS_BRANCH are set during the build): that branch's site
+//  - your sandbox (npx ampx sandbox): the local dev server
+const { AWS_APP_ID, AWS_BRANCH } = process.env;
+const allowedOrigins =
+  AWS_APP_ID && AWS_BRANCH
+    ? [`https://${AWS_BRANCH.replace(/[^a-zA-Z0-9-]/g, '-')}.${AWS_APP_ID}.amplifyapp.com`]
+    : ['http://localhost:3000'];
+
 const claudeUrl = backend.claude.resources.lambda.addFunctionUrl({
   authType: FunctionUrlAuthType.NONE,
   cors: {
-    // Only the GolfIQ app may call it from a browser. The hosted site's address is added at deploy time.
-    allowedOrigins: ['http://localhost:3000'],
+    allowedOrigins,
     allowedMethods: [HttpMethod.POST],
     allowedHeaders: ['authorization', 'content-type'],
   },
