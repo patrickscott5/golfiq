@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { ANTHROPIC_MODEL } from "@/lib/anthropic";
+import { listRounds } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
   const STORAGE_KEY = "golfiq_chat_history";
@@ -13,6 +14,12 @@ export function ChatScreen({ plan }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
+  const [recentRounds, setRecentRounds] = useState([]);
+
+  // The golfer's last 10 rounds, from their account, for the coach's context.
+  useEffect(() => {
+    listRounds().then((list) => setRecentRounds(list.slice(-10))).catch(() => {});
+  }, []);
 
   // Scroll to bottom whenever messages change
   useEffect(() => {
@@ -32,10 +39,7 @@ export function ChatScreen({ plan }) {
       const raw = localStorage.getItem("golfiq_practice_sessions");
       if (raw) sessions = JSON.parse(raw).slice(-10);
     } catch {}
-    try {
-      const raw = localStorage.getItem("golfiq_rounds");
-      if (raw) rounds = JSON.parse(raw).slice(-10);
-    } catch {}
+    rounds = recentRounds;
 
     const planSummary = plan ? `
 PLAYER SNAPSHOT: ${plan.snapshot?.headline || ""}
@@ -62,7 +66,7 @@ ROADMAP: ${plan.roadmap?.philosophy || ""}
 
     const roundContext = rounds.length > 0
       ? `\nRECENT ROUNDS (last ${rounds.length}):\n` + rounds.map(r =>
-          `- ${r.date}: ${r.course?.name || "unnamed course"} (${r.tees?.name || ""} tees), shot ${r.summary?.total ?? "?"}${r.summary?.vsPar !== undefined ? ` (${r.summary.vsPar >= 0 ? "+" : ""}${r.summary.vsPar})` : ""}${r.summary?.putts ? `, ${r.summary.putts} putts` : ""}${r.summary?.gir ? `, GIR: ${r.summary.gir}` : ""}${r.summary?.fir ? `, FIR: ${r.summary.fir}` : ""}.`
+          `- ${r.date}: ${r.course?.name || "unnamed course"} (${r.tees?.name || ""} tees${r.layout ? `, ${r.layout}` : ""}), shot ${r.summary?.total ?? "?"}${r.summary?.vsPar !== undefined ? ` (${r.summary.vsPar >= 0 ? "+" : ""}${r.summary.vsPar})` : ""}${r.summary?.putts ? `, ${r.summary.putts} putts` : ""}${r.summary?.gir ? `, GIR: ${r.summary.gir}` : ""}${r.summary?.fir ? `, FIR: ${r.summary.fir}` : ""}.`
         ).join("\n")
       : "\nNo rounds logged yet.";
 

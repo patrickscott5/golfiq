@@ -1,15 +1,32 @@
 "use client";
 import { useState, useEffect } from "react";
+import { listRounds, migrateLocalRounds } from "@/lib/db";
 
 export function ProgressScreen({ onTabChange }) {
   const [rounds, setRounds] = useState([]);
+  const [loadState, setLoadState] = useState("loading"); // loading | ready | error
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("golfiq_rounds");
-      if (raw) setRounds(JSON.parse(raw));
-    } catch {}
+    let cancelled = false;
+    (async () => {
+      try {
+        await migrateLocalRounds();
+        const list = await listRounds();
+        if (!cancelled) { setRounds(list); setLoadState("ready"); }
+      } catch (e) {
+        if (!cancelled) setLoadState("error");
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
+
+  if (loadState !== "ready") {
+    return (
+      <div style={{ animation: "fadeSlideIn 0.35s ease forwards", textAlign: "center", padding: "3rem 1rem", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.9rem" }}>
+        {loadState === "loading" ? "Loading your rounds…" : "Couldn't load your rounds. Check your connection and refresh."}
+      </div>
+    );
+  }
 
   if (rounds.length === 0) {
     return (

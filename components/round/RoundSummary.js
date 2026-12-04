@@ -1,9 +1,12 @@
 "use client";
 import { useState } from "react";
 import { computeGIR } from "@/lib/scoring";
+import { saveRound, localDate } from "@/lib/db";
 
 export function RoundSummary({ courseData, holes, holeState, onSave, onBackToScorecard }) {
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const tee = courseData._tee || {};
   const courseName = courseData._displayName || courseData.name || courseData.club_name || "Unknown Course";
 
@@ -33,11 +36,12 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
   const vsParStr = vsPar === 0 ? "Even" : (vsPar > 0 ? "+" : "") + vsPar;
   const vsParColor = vsPar > 0 ? "#e07b5a" : vsPar < 0 ? "#4caf7d" : "var(--gold)";
 
-  function handleSave() {
-    const today = new Date().toISOString().split("T")[0];
+  async function handleSave() {
+    if (saving) return;
+    setSaveError(null);
+    setSaving(true);
     const roundData = {
-      id: Date.now(),
-      date: today,
+      date: localDate(),
       course: { name: courseName, rating: tee.rating, slope: tee.slope },
       tees: { name: tee.name, color: tee.color },
       layout: courseData._layout || null,
@@ -55,10 +59,13 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
       },
     };
     try {
-      const existing = JSON.parse(localStorage.getItem("golfiq_rounds") || "[]");
-      existing.push(roundData);
-      localStorage.setItem("golfiq_rounds", JSON.stringify(existing));
-    } catch {}
+      await saveRound(roundData);
+    } catch (e) {
+      setSaveError("Couldn't save your round. Check your connection and try again.");
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
     setSaved(true);
     onSave();
   }
@@ -129,9 +136,14 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-        <button onClick={handleSave}
-          style={{ width: "100%", padding: "0.95rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "10px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: "700", cursor: "pointer", letterSpacing: "0.04em" }}>
-          Save Round ⛳
+        {saveError && (
+          <div role="alert" style={{ background: "rgba(196,80,80,0.08)", border: "1px solid rgba(196,80,80,0.25)", borderRadius: "8px", padding: "0.75rem 1rem", fontSize: "0.82rem", color: "#eb8f7a", fontFamily: "var(--font-body)", lineHeight: "1.5" }}>
+            {saveError}
+          </div>
+        )}
+        <button onClick={handleSave} disabled={saving}
+          style={{ width: "100%", padding: "0.95rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "10px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: "700", cursor: saving ? "wait" : "pointer", opacity: saving ? 0.7 : 1, letterSpacing: "0.04em" }}>
+          {saving ? "Saving…" : "Save Round ⛳"}
         </button>
         <button onClick={onBackToScorecard}
           style={{ width: "100%", padding: "0.75rem", background: "transparent", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "10px", color: "rgba(240,232,216,0.45)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer" }}>
