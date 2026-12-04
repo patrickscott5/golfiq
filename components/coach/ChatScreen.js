@@ -1,24 +1,31 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { ANTHROPIC_MODEL } from "@/lib/anthropic";
-import { listRounds } from "@/lib/db";
+import { addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
-  const STORAGE_KEY = "golfiq_chat_history";
-  const [messages, setMessages] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
+  const [messages, setMessages] = useState([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
   const [recentRounds, setRecentRounds] = useState([]);
+  const [recentSessions, setRecentSessions] = useState([]);
 
-  // The golfer's last 10 rounds, from their account, for the coach's context.
+  // Load the conversation, and the golfer's last 10 rounds and practice sessions for the coach's context.
   useEffect(() => {
-    listRounds().then((list) => setRecentRounds(list.slice(-10))).catch(() => {});
+    let cancelled = false;
+    (async () => {
+      try {
+        await migrateLocalChat();
+        const history = await listCoachMessages();
+        if (!cancelled) setMessages(history);
+      } catch {}
+      if (!cancelled) setHistoryLoaded(true);
+    })();
+    listRounds().then((list) => { if (!cancelled) setRecentRounds(list.slice(-10)); }).catch(() => {});
+    listPracticeSessions().then((list) => { if (!cancelled) setRecentSessions(list.slice(-10)); }).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   // Scroll to bottom whenever messages change
@@ -26,19 +33,12 @@ export function ChatScreen({ plan }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  // Persist to localStorage
-  useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages)); } catch {}
-  }, [messages]);
 
   function buildSystemPrompt() {
     // Gather recent practice sessions & rounds for context
     let sessions = [];
     let rounds = [];
-    try {
-      const raw = localStorage.getItem("golfiq_practice_sessions");
-      if (raw) sessions = JSON.parse(raw).slice(-10);
-    } catch {}
+    sessions = recentSessions;
     rounds = recentRounds;
 
     const planSummary = plan ? `
@@ -102,6 +102,7 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
     const updated = [...messages, userMsg];
     setMessages(updated);
     setLoading(true);
+    addCoachMessage("user", text).catch(() => {});
 
     try {
       const apiMessages = updated.map(m => ({ role: m.role, content: m.content }));
@@ -129,6 +130,7 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
       const data = await response.json();
       const reply = data.content.map(b => b.text || "").join("").trim();
       setMessages(prev => [...prev, { role: "assistant", content: reply, ts: Date.now() }]);
+      addCoachMessage("assistant", reply).catch(() => {});
     } catch (e) {
       setMessages(prev => [...prev, { role: "assistant", content: `Sorry, something went wrong: ${e.message}`, ts: Date.now(), error: true }]);
     } finally {
@@ -160,7 +162,7 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
 
       {/* Message area */}
       <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.875rem", paddingRight: "0.25rem", marginBottom: "1rem" }}>
-        {messages.length === 0 && (
+        {historyLoaded && messages.length === 0 && (
           <div style={{ textAlign: "center", padding: "2rem 0", animation: "fadeSlideIn 0.4s ease forwards" }}>
             <div style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>🏌️</div>
             <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.875rem", lineHeight: "1.6", maxWidth: "320px", margin: "0 auto 1.5rem" }}>

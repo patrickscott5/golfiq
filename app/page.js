@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
 import { ChatScreen } from "@/components/coach/ChatScreen";
@@ -14,19 +14,49 @@ import { IntroScreen, LoadingScreen, QuizScreen, ReviewScreen } from "@/componen
 import { RoundCheckIn } from "@/components/round/RoundCheckIn";
 import { generatePlan } from "@/lib/planGeneration";
 import { ALL_QUESTIONS_Q1, ALL_QUESTIONS_Q2, ALL_QUESTIONS_QS, QUIZ_1, QUIZ_2, QUIZ_SETUP } from "@/lib/quizData";
+import { getActivePlan, migrateLocalPlan, retireActivePlans, savePlan } from "@/lib/db";
 
 export default function GolfQuiz() {
   const { user, signOut } = useAuth();
-  const [stage, setStage] = useState(() => {
-    try { return localStorage.getItem("golfiq_stage") || "landing"; } catch { return "landing"; }
-  });
-  const [answers, setAnswers] = useState(() => {
-    try { const s = localStorage.getItem("golfiq_answers"); return s ? JSON.parse(s) : {}; } catch { return {}; }
-  });
+  // "booting" until the golfer's saved plan has been looked up in their account.
+  const [stage, setStage] = useState("booting");
+  const [answers, setAnswers] = useState({});
   const [qIndex, setQIndex] = useState(0);
-  const [plan, setPlan] = useState(() => {
-    try { const s = localStorage.getItem("golfiq_plan"); return s ? JSON.parse(s) : null; } catch { return null; }
-  });
+  const [plan, setPlan] = useState(null);
+  const [bootError, setBootError] = useState(false);
+  const [planSaveError, setPlanSaveError] = useState(null);
+
+  // Once signed in: move any plan saved in this browser into the account, then load the active plan.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await migrateLocalPlan();
+        const active = await getActivePlan();
+        if (cancelled) return;
+        if (active?.plan) {
+          setPlan(active.plan);
+          setAnswers(active.answers || {});
+          setStage("plan");
+        } else {
+          setStage("landing");
+        }
+      } catch (e) {
+        if (!cancelled) setBootError(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  async function persistPlan(newPlan, newAnswers) {
+    setPlanSaveError(null);
+    try {
+      await savePlan(newPlan, newAnswers);
+    } catch (e) {
+      setPlanSaveError("Your plan was created but couldn't be saved to your account. It will be lost if you sign out — check your connection and regenerate it.");
+    }
+  }
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("plan");
   const [showAvailability, setShowAvailability] = useState(false);
@@ -80,11 +110,7 @@ export default function GolfQuiz() {
       setPlan(result);
       setStage("plan");
       setActiveTab("plan");
-      try {
-        localStorage.setItem("golfiq_plan", JSON.stringify(result));
-        localStorage.setItem("golfiq_answers", JSON.stringify(answers));
-        localStorage.setItem("golfiq_stage", "plan");
-      } catch {}
+      await persistPlan(result, answers);
     } catch (e) {
       setError(e.message || "Something went wrong generating your plan.");
       setStage("review");
@@ -98,11 +124,8 @@ export default function GolfQuiz() {
     setPlan(null);
     setError(null);
     setActiveTab("plan");
-    try {
-      localStorage.removeItem("golfiq_plan");
-      localStorage.removeItem("golfiq_answers");
-      localStorage.removeItem("golfiq_stage");
-    } catch {}
+    // The old plan is archived, not deleted, so the coach can still see how things have changed.
+    retireActivePlans().catch(() => {});
   };
 
   const handleRegenerate = async (updatedAnswers) => {
@@ -115,11 +138,7 @@ export default function GolfQuiz() {
       setPlan(result);
       setStage("plan");
       setActiveTab("plan");
-      try {
-        localStorage.setItem("golfiq_plan", JSON.stringify(result));
-        localStorage.setItem("golfiq_answers", JSON.stringify(updatedAnswers));
-        localStorage.setItem("golfiq_stage", "plan");
-      } catch {}
+      await persistPlan(result, updatedAnswers);
     } catch (e) {
       setError(e.message || "Something went wrong regenerating your plan.");
       setStage("plan");
@@ -195,6 +214,19 @@ export default function GolfQuiz() {
 
             {showProgress && <ProgressBar current={globalProgress} total={totalQuestions} />}
 
+            {stage === "booting" && (
+              <div style={{ textAlign: "center", padding: "3rem 0", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.9rem" }}>
+                {bootError ? (
+                  <>
+                    <p style={{ marginBottom: "1.25rem" }}>Couldn&apos;t load your plan. Check your connection.</p>
+                    <button onClick={() => window.location.reload()} style={{ padding: "0.75rem 2rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.9rem", fontWeight: "700", cursor: "pointer" }}>
+                      Try again
+                    </button>
+                  </>
+                ) : "Loading your plan…"}
+              </div>
+            )}
+
             {/* LANDING */}
             {stage === "landing" && (
               <div style={{ textAlign: "center", animation: "fadeSlideIn 0.5s ease forwards" }}>
@@ -242,6 +274,11 @@ export default function GolfQuiz() {
             {/* PLAN STAGE — tabs switch content */}
             {stage === "plan" && plan && (
               <>
+                {planSaveError && (
+                  <div role="alert" style={{ background: "rgba(196,80,80,0.1)", border: "1px solid rgba(196,80,80,0.3)", borderRadius: "8px", padding: "0.875rem 1rem", marginBottom: "1rem", fontSize: "0.85rem", color: "#eb8f7a", fontFamily: "var(--font-body)", lineHeight: "1.5" }}>
+                    {planSaveError}
+                  </div>
+                )}
                 {activeTab === "plan" && <PlanResults plan={plan} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} />}
                 {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("plan")} onComplete={() => setActiveTab("plan")} />}
                 {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("plan")} onComplete={() => setActiveTab("progress")} />}

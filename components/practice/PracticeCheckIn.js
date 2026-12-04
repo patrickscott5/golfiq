@@ -1,10 +1,27 @@
 "use client";
 import { useState } from "react";
+import { savePracticeSession } from "@/lib/db";
 
 export function PracticeCheckIn({ plan, onBack, onComplete }) {
   const [step, setStep] = useState(0);
   const [data, setData] = useState({ location: "", duration: "", focus: [], drills: [], feel: "", wins: "", struggles: "", notes: "" });
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+
+  async function handleSubmit() {
+    if (saving) return;
+    setSaveError(null);
+    setSaving(true);
+    try {
+      await savePracticeSession(data);
+      setSubmitted(true);
+    } catch (e) {
+      setSaveError("Couldn't save your session. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const locationOptions = ["Driving range", "Indoor simulator", "Putting green", "Chipping area", "Home / backyard", "Other"];
   const durationOptions = ["15–30 min", "30–60 min", "1–2 hours", "2+ hours"];
@@ -125,11 +142,16 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
         placeholder="e.g. Still flipping at impact on longer chips…"
         style={{ width: "100%", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "0.875rem", padding: "0.875rem", resize: "vertical", minHeight: "80px", marginBottom: "1.5rem", outline: "none", lineHeight: "1.5" }} />
 
+      {saveError && (
+        <div role="alert" style={{ background: "rgba(196,80,80,0.08)", border: "1px solid rgba(196,80,80,0.25)", borderRadius: "8px", padding: "0.75rem 1rem", marginBottom: "1rem", fontSize: "0.82rem", color: "#eb8f7a", fontFamily: "var(--font-body)", lineHeight: "1.5" }}>
+          {saveError}
+        </div>
+      )}
       <div style={{ display: "flex", gap: "0.75rem" }}>
         <button onClick={() => setStep(1)} style={{ padding: "0.875rem 1.25rem", background: "transparent", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.875rem", cursor: "pointer" }}>← Back</button>
-        <button onClick={() => setSubmitted(true)} disabled={!data.feel}
+        <button onClick={handleSubmit} disabled={!data.feel || saving}
           style={{ flex: 1, padding: "0.875rem", background: data.feel ? "linear-gradient(135deg, var(--gold-dim), var(--gold))" : "rgba(255,255,255,0.05)", border: "none", borderRadius: "8px", color: data.feel ? "var(--green-deep)" : "rgba(255,255,255,0.2)", fontFamily: "var(--font-body)", fontSize: "0.9rem", fontWeight: "700", cursor: data.feel ? "pointer" : "not-allowed", letterSpacing: "0.04em" }}>
-          Log Session ✓
+          {saving ? "Saving…" : "Log Session ✓"}
         </button>
       </div>
     </div>,
