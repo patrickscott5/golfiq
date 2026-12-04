@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MultiSelect, SingleSelect, getSectionForQuestion } from "@/components/quiz/QuizControls";
+import { ALL_QUESTIONS_Q1, ALL_QUESTIONS_Q2, ALL_QUESTIONS_QS } from "@/lib/quizData";
 
 export function IntroScreen({ quiz, onStart, quizNum, quizTotal = 3 }) {
   return (

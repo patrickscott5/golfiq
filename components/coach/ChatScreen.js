@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { ANTHROPIC_MODEL } from "@/lib/anthropic";
 
 export function ChatScreen({ plan }) {
   const STORAGE_KEY = "golfiq_chat_history";
@@ -109,7 +110,7 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
           "anthropic-dangerous-direct-browser-access": "true",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
+          model: ANTHROPIC_MODEL,
           max_tokens: 1024,
           system: buildSystemPrompt(),
           messages: apiMessages,
