@@ -61,7 +61,7 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
           Nice work getting out there. Keep stacking sessions — consistency is everything.
         </p>
         <button onClick={onBack} style={{ padding: "0.875rem 2.5rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: "700", cursor: "pointer" }}>
-          Back to My Plan
+          Back to Home
         </button>
       </div>
     );

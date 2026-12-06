@@ -4,6 +4,7 @@ import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
 import { ChatScreen } from "@/components/coach/ChatScreen";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { HomeScreen } from "@/components/home/HomeScreen";
 import { PlanResults } from "@/components/plan/PlanResults";
 import { PracticeCheckIn } from "@/components/practice/PracticeCheckIn";
 import { AvailabilityModal } from "@/components/profile/AvailabilityModal";
@@ -58,7 +59,7 @@ export default function GolfQuiz() {
     }
   }
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState("plan");
+  const [activeTab, setActiveTab] = useState("home");
   const [showAvailability, setShowAvailability] = useState(false);
 
   const handleAnswer = (id, val) => setAnswers((prev) => ({ ...prev, [id]: val }));
@@ -151,6 +152,7 @@ export default function GolfQuiz() {
 
   // Tab label for header
   const tabLabel = {
+    home: "Today",
     plan: "Your Improvement Plan",
     practice: "Log Practice",
     round: "Log a Round",
@@ -279,9 +281,10 @@ export default function GolfQuiz() {
                     {planSaveError}
                   </div>
                 )}
+                {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={setActiveTab} />}
                 {activeTab === "plan" && <PlanResults plan={plan} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} />}
-                {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("plan")} onComplete={() => setActiveTab("plan")} />}
-                {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("plan")} onComplete={() => setActiveTab("progress")} />}
+                {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
+                {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}
                 {activeTab === "chat" && <ChatScreen plan={plan} />}
                 {activeTab === "progress" && <ProgressScreen onTabChange={setActiveTab} />}
                 {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} />}
