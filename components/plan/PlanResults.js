@@ -1,7 +1,8 @@
 "use client";
 import { PlanSection, PlanText, RoadmapSection, Tag } from "@/components/plan/PlanParts";
+import { SessionBlocks } from "@/components/plan/SessionBlocks";
 
-export function PlanResults({ plan, onRetake, onUpdateAvailability }) {
+export function PlanResults({ plan, answers, onRetake, onUpdateAvailability }) {
   const { snapshot, priorities, schedule, round_goals, mental_game, tracking, checkin, roadmap } = plan;
   return (
     <div style={{ animation: "fadeSlideIn 0.5s ease forwards" }}>
@@ -59,22 +60,9 @@ export function PlanResults({ plan, onRetake, onUpdateAvailability }) {
                 <PlanText>{s.why}</PlanText>
                 {s.goal && <div style={{ marginTop: "0.5rem", fontSize: "0.8rem", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontStyle: "italic" }}>🎯 Session goal: {s.goal}</div>}
               </div>
-              {/* Drills */}
+              {/* Session blocks, sized to today's bucket */}
               <div style={{ padding: "0.875rem 1rem" }}>
-                <div style={{ fontSize: "0.7rem", color: "var(--gold)", fontFamily: "var(--font-body)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.75rem" }}>Drills</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
-                  {(s.drills || []).map((drill, j) => (
-                    <div key={j} style={{ background: "rgba(0,0,0,0.15)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "8px", padding: "0.875rem 1rem" }}>
-                      <div style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--cream)", fontFamily: "var(--font-body)", marginBottom: "0.3rem" }}>{drill.name}</div>
-                      <div style={{ fontSize: "0.78rem", color: "rgba(196,160,80,0.8)", fontFamily: "var(--font-body)", marginBottom: "0.5rem", lineHeight: "1.5" }}>Fixes: {drill.problem}</div>
-                      <PlanText>{drill.how}</PlanText>
-                      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-                        <Tag>🔁 {drill.reps}</Tag>
-                      </div>
-                      <div style={{ marginTop: "0.5rem", fontSize: "0.78rem", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontStyle: "italic" }}>✓ {drill.success}</div>
-                    </div>
-                  ))}
-                </div>
+                <SessionBlocks session={s} answers={answers} detailed />
               </div>
             </div>
           ))}

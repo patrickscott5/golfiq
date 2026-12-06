@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/nav/BottomNav";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { PlanResults } from "@/components/plan/PlanResults";
 import { PracticeCheckIn } from "@/components/practice/PracticeCheckIn";
+import { PracticeSession } from "@/components/practice/PracticeSession";
 import { AvailabilityModal } from "@/components/profile/AvailabilityModal";
 import { ProfileScreen } from "@/components/profile/ProfileScreen";
 import { ProgressScreen } from "@/components/progress/ProgressScreen";
@@ -153,6 +154,7 @@ export default function GolfQuiz() {
   // Tab label for header
   const tabLabel = {
     home: "Today",
+    session: "Practice Session",
     plan: "Your Improvement Plan",
     practice: "Log Practice",
     round: "Log a Round",
@@ -237,7 +239,7 @@ export default function GolfQuiz() {
                   Your personal<br /><em style={{ color: "var(--gold)", fontStyle: "italic" }}>caddie awaits.</em>
                 </h1>
                 <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.95rem", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto 2.5rem" }}>
-                  Answer three short quizzes and we'll build a personalized golf improvement plan — priorities, drills, schedule, and mental game focus — tailored entirely to your game and your life.
+                  Answer three short quizzes and we&apos;ll build a personalized golf improvement plan — priorities, drills, schedule, and mental game focus — tailored entirely to your game and your life.
                 </p>
                 <div style={{ display: "flex", gap: "1.5rem", justifyContent: "center", marginBottom: "2.5rem" }}>
                   {[["~10 min", "To complete"], ["3 sections", "Profile + Setup + Goals"], ["8 sections", "In your plan"]].map(([val, label]) => (
@@ -282,7 +284,8 @@ export default function GolfQuiz() {
                   </div>
                 )}
                 {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={setActiveTab} />}
-                {activeTab === "plan" && <PlanResults plan={plan} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} />}
+                {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} />}
+                {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
                 {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
                 {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}
                 {activeTab === "chat" && <ChatScreen plan={plan} />}

@@ -4,7 +4,8 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { listPracticeSessions, listRounds, localDate } from "@/lib/db";
+import { listPracticeSessions, listRounds } from "@/lib/db";
+import { nextPlanSession } from "@/lib/planProgress";
 
 const card = {
   background: "rgba(255,255,255,0.04)",
@@ -20,14 +21,6 @@ const eyebrow = {
 function greeting(d = new Date()) {
   const h = d.getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
-// Monday of the current week, as YYYY-MM-DD.
-function weekStart(d = new Date()) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-  return localDate(x);
 }
 
 function prettyDate(iso) {
@@ -46,7 +39,6 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const [rounds, setRounds] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [showDrills, setShowDrills] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,11 +53,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
 
   // ── Next session: sessions slide forward instead of piling up.
   // It's the next one in the plan after however many practices were logged since Monday.
-  const planSessions = plan?.schedule?.sessions || [];
-  const loggedThisWeek = sessions.filter((s) => (s.date || "") >= weekStart()).length;
-  const weekComplete = planSessions.length > 0 && loggedThisWeek >= planSessions.length;
-  const nextIndex = planSessions.length ? loggedThisWeek % planSessions.length : 0;
-  const next = planSessions[nextIndex];
+  const { session: next, index: nextIndex, total: sessionCount, weekComplete } = nextPlanSession(plan, sessions);
 
   // ── Goal: compare like with like, so only full 18-hole rounds count toward the scoring average.
   const eighteen = rounds.filter((r) => (r.summary?.holesPlayed ?? 0) >= 18 && r.summary?.total);
@@ -96,7 +84,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
         <section aria-label="Your next session" style={{ background: "linear-gradient(160deg, #1e3825 0%, #172a1c 100%)", border: "1px solid rgba(196,160,80,0.35)", borderRadius: "20px", padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
             <span style={{ ...eyebrow, color: "var(--gold)" }}>
-              {weekComplete ? "Week complete · bonus session" : `Next up · Session ${nextIndex + 1} of ${planSessions.length} this week`}
+              {weekComplete ? "Week complete · bonus session" : `Next up · Session ${nextIndex + 1} of ${sessionCount} this week`}
             </span>
             {next.duration && <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.6)", whiteSpace: "nowrap" }}>{next.duration}</span>}
           </div>
@@ -108,35 +96,17 @@ export function HomeScreen({ user, plan, onTabChange }) {
             {next.goal && <p style={{ margin: "0.25rem 0 0", fontSize: "0.88rem", color: "rgba(240,232,216,0.8)", lineHeight: 1.55 }}>{next.goal}</p>}
           </div>
 
-          {Array.isArray(next.drills) && next.drills.length > 0 && (
-            <div>
-              <button type="button" onClick={() => setShowDrills((v) => !v)} aria-expanded={showDrills}
-                style={{ display: "flex", alignItems: "center", gap: "0.35rem", background: "none", border: "none", padding: "0.25rem 0", color: "var(--gold)", fontFamily: "var(--font-body)", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer", minHeight: "44px" }}>
-                {showDrills ? "Hide drills" : `See the ${next.drills.length} drills`}
-                <Icon name={showDrills ? "chevronUp" : "chevronDown"} size={16} strokeWidth={2.2} />
-              </button>
-              {showDrills && (
-                <ol style={{ listStyle: "none", margin: "0.25rem 0 0", padding: 0, display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                  {next.drills.map((d, i) => (
-                    <li key={i} style={{ display: "flex", gap: "0.65rem" }}>
-                      <span style={{ width: "22px", height: "22px", borderRadius: "50%", border: "1px solid rgba(240,232,216,0.25)", fontSize: "0.7rem", display: "flex", alignItems: "center", justifyContent: "center", color: "rgba(240,232,216,0.7)", flexShrink: 0, marginTop: "0.1rem" }}>{i + 1}</span>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--cream)" }}>
-                          {d.name}{d.reps ? <span style={{ fontWeight: 400, color: "rgba(240,232,216,0.6)" }}> · {d.reps}</span> : null}
-                        </span>
-                        {d.how && <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.72)", lineHeight: 1.5 }}>{d.how}</span>}
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          )}
-
-          <button type="button" onClick={() => onTabChange("practice")}
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", minHeight: "52px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>
-            Done it? Log this session <Icon name="arrow" size={18} strokeWidth={2.2} />
-          </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <button type="button" onClick={() => onTabChange("session")}
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", minHeight: "52px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>
+              Start session <Icon name="arrow" size={18} strokeWidth={2.2} />
+            </button>
+            <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.55)", textAlign: "center" }}>Your coach fits it to where you&apos;re practicing and how many balls you have.</span>
+            <button type="button" onClick={() => onTabChange("practice")}
+              style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.65)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer" }}>
+              Already practiced? Log it
+            </button>
+          </div>
         </section>
       ) : (
         <section style={card}>

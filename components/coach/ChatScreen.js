@@ -60,7 +60,7 @@ ROADMAP: ${plan.roadmap?.philosophy || ""}
 
     const sessionContext = sessions.length > 0
       ? `\nRECENT PRACTICE SESSIONS (last ${sessions.length}):\n` + sessions.map(s =>
-          `- ${s.date}: ${s.location}, ${s.duration}, focused on ${(s.focus || []).join(", ")}. Feel: ${s.feel}. Wins: ${s.wins || "none noted"}. Struggles: ${s.struggles || "none noted"}.`
+          `- ${s.date}: ${s.location}, ${s.duration}, ${s.sessionType && s.sessionType !== "plan" ? `${{ review: "review", warmup: "pre-round warm-up", issue: "something-feels-off" }[s.sessionType] || s.sessionType} session, ` : ""}${s.issue ? `golfer said: "${s.issue}", ` : ""}focused on ${(s.focus || []).join(", ")}. Feel: ${s.feel}. Wins: ${s.wins || "none noted"}. Struggles: ${s.struggles || "none noted"}.`
         ).join("\n")
       : "\nNo practice sessions logged yet.";
 
