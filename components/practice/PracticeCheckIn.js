@@ -4,7 +4,7 @@ import { savePracticeSession } from "@/lib/db";
 
 export function PracticeCheckIn({ plan, onBack, onComplete }) {
   const [step, setStep] = useState(0);
-  const [data, setData] = useState({ location: "", duration: "", focus: [], drills: [], feel: "", wins: "", struggles: "", notes: "" });
+  const [data, setData] = useState({ locations: [], duration: "", focus: [], drills: [], feel: "", wins: "", struggles: "", notes: "" });
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -14,7 +14,9 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
     setSaveError(null);
     setSaving(true);
     try {
-      await savePracticeSession(data);
+      const { locations, ...rest } = data;
+      // Same shape as guided sessions: one readable location string plus the list.
+      await savePracticeSession({ ...rest, location: locations.join(" + "), facilities: locations, source: "manual" });
       setSubmitted(true);
     } catch (e) {
       setSaveError("Couldn't save your session. Check your connection and try again.");
@@ -33,7 +35,39 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
     { label: "😕 Rough", value: "rough" },
   ];
 
-  const drillsFromPlan = (plan?.schedule?.sessions || []).flatMap((s) => (s.drills || []).map((d) => d.name));
+  // What each place lets you work on. Home and "Other" could be anything.
+  const ALL = focusOptions;
+  const FOCUS_BY_PLACE = {
+    "Driving range": ["Driver / Tee shots", "Irons / Ball striking", "Wedges / Short game", "Mental game / Routine"],
+    "Indoor simulator": ["Driver / Tee shots", "Irons / Ball striking", "Wedges / Short game", "Mental game / Routine"],
+    "Putting green": ["Putting", "Mental game / Routine"],
+    "Chipping area": ["Wedges / Short game", "Chipping", "Mental game / Routine"],
+    "Home / backyard": ALL,
+    Other: ALL,
+  };
+  const allowedFocus = data.locations.length
+    ? ALL.filter((f) => data.locations.some((l) => (FOCUS_BY_PLACE[l] || ALL).includes(f)))
+    : ALL;
+
+  // Plan drills from both plan styles (old: session.drills, new: session.blocks[].drills), without
+  // full-swing drills when they only putted or chipped.
+  const fullSwing = /driver|wood|hybrid|iron|full swing/i;
+  const hitBalls = data.locations.some((l) => ["Driving range", "Indoor simulator", "Home / backyard", "Other"].includes(l));
+  const drillsFromPlan = [...new Set(
+    (plan?.schedule?.sessions || [])
+      .flatMap((s) => [...(s.drills || []), ...(s.blocks || []).flatMap((b) => b.drills || [])])
+      .filter((d) => d?.name && (hitBalls || !fullSwing.test(`${d.club || ""} ${d.name}`)))
+      .map((d) => d.name)
+  )];
+
+  // Changing where they practiced drops answers that no longer fit.
+  const toggleLocation = (loc) => {
+    setData((prev) => {
+      const locations = prev.locations.includes(loc) ? prev.locations.filter((l) => l !== loc) : [...prev.locations, loc];
+      const ok = locations.length ? ALL.filter((f) => locations.some((l) => (FOCUS_BY_PLACE[l] || ALL).includes(f))) : ALL;
+      return { ...prev, locations, focus: prev.focus.filter((f) => ok.includes(f)), drills: [] };
+    });
+  };
 
   const toggleArr = (key, val) => {
     setData((prev) => ({
@@ -73,10 +107,10 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
       <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.5rem", fontWeight: "400", color: "var(--cream)", marginBottom: "0.5rem" }}>Log Practice Session</h2>
       <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.875rem", marginBottom: "2rem" }}>Quick check-in — takes about 60 seconds.</p>
 
-      {label("Where did you practice?")}
+      {label("Where did you practice? (Select all that apply)")}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.5rem" }}>
         {locationOptions.map((o) => (
-          <button key={o} style={chipStyle(data.location === o)} onClick={() => setData((p) => ({ ...p, location: o }))}>{o}</button>
+          <button key={o} type="button" aria-pressed={data.locations.includes(o)} style={chipStyle(data.locations.includes(o))} onClick={() => toggleLocation(o)}>{o}</button>
         ))}
       </div>
 
@@ -87,8 +121,8 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
         ))}
       </div>
 
-      <button onClick={() => setStep(1)} disabled={!data.location || !data.duration}
-        style={{ width: "100%", padding: "0.875rem", background: data.location && data.duration ? "linear-gradient(135deg, var(--gold-dim), var(--gold))" : "rgba(255,255,255,0.05)", border: "none", borderRadius: "8px", color: data.location && data.duration ? "var(--green-deep)" : "rgba(255,255,255,0.2)", fontFamily: "var(--font-body)", fontSize: "0.9rem", fontWeight: "600", cursor: data.location && data.duration ? "pointer" : "not-allowed" }}>
+      <button onClick={() => setStep(1)} disabled={!data.locations.length || !data.duration}
+        style={{ width: "100%", padding: "0.875rem", background: data.locations.length > 0 && data.duration ? "linear-gradient(135deg, var(--gold-dim), var(--gold))" : "rgba(255,255,255,0.05)", border: "none", borderRadius: "8px", color: data.locations.length > 0 && data.duration ? "var(--green-deep)" : "rgba(255,255,255,0.2)", fontFamily: "var(--font-body)", fontSize: "0.9rem", fontWeight: "600", cursor: data.locations.length > 0 && data.duration ? "pointer" : "not-allowed" }}>
         Next →
       </button>
     </div>,
@@ -97,7 +131,7 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
     <div key="s1" style={{ animation: "fadeSlideIn 0.3s ease forwards" }}>
       {label("What did you work on? (Select all that apply)")}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.5rem" }}>
-        {focusOptions.map((o) => (
+        {allowedFocus.map((o) => (
           <button key={o} style={chipStyle(data.focus.includes(o))} onClick={() => toggleArr("focus", o)}>{o}</button>
         ))}
       </div>
