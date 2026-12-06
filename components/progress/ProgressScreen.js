@@ -1,10 +1,12 @@
 "use client";
 import { useState, useEffect } from "react";
 import { listRounds, migrateLocalRounds } from "@/lib/db";
+import { avgVsParPer18, lengthOf, scoreStats } from "@/lib/roundStats";
 
 export function ProgressScreen({ onTabChange }) {
   const [rounds, setRounds] = useState([]);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | error
+  const [lengthPick, setLengthPick] = useState(null); // null = 18 if they have any, else 9
 
   useEffect(() => {
     let cancelled = false;
@@ -46,12 +48,13 @@ export function ProgressScreen({ onTabChange }) {
     );
   }
 
-  const played = rounds.filter(r => r.summary && r.summary.total);
-  const scores = played.map(r => r.summary.total);
-  const vsParArr = played.map(r => r.summary.vsPar).filter(v => v !== undefined && v !== null);
-  const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const bestScore = scores.length ? Math.min(...scores) : null;
-  const avgVsPar = vsParArr.length ? (vsParArr.reduce((a, b) => a + b, 0) / vsParArr.length).toFixed(1) : null;
+  // Score stats are per round length; GIR / FIR rates below use every round.
+  const stats18 = scoreStats(rounds, 18);
+  const stats9 = scoreStats(rounds, 9);
+  const length = lengthPick ?? (stats18.count || !stats9.count ? 18 : 9);
+  const { avgScore, bestScore } = length === 18 ? stats18 : stats9;
+  const avgVsPar = avgVsParPer18(rounds);
+  const showToggle = stats18.count > 0 && stats9.count > 0;
 
   let totalGIRNum = 0, totalGIRDen = 0;
   rounds.forEach(r => {
@@ -81,6 +84,17 @@ export function ProgressScreen({ onTabChange }) {
     </div>
   );
 
+  const sectionLabel = (text) => (
+    <div style={{ fontSize: "0.62rem", letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)", marginBottom: "0.75rem" }}>{text}</div>
+  );
+  const smallCard = (label, val, sub) => (
+    <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "12px", padding: "0.85rem 0.75rem", minWidth: 0 }}>
+      <div style={{ fontFamily: "var(--font-display)", fontSize: "1.4rem", color: "var(--cream)", fontVariantNumeric: "tabular-nums", marginBottom: "0.15rem" }}>{val ?? "—"}</div>
+      <div style={{ fontSize: "0.66rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(240,232,216,0.55)", fontFamily: "var(--font-body)" }}>{label}</div>
+      <div style={{ fontSize: "0.7rem", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)", marginTop: "0.1rem" }}>{sub}</div>
+    </div>
+  );
+
   const recentRounds = [...rounds].reverse().slice(0, 8);
   const vsParColor = (vp) => vp > 0 ? "#e07b5a" : vp < 0 ? "#4caf7d" : "var(--gold)";
 
@@ -93,13 +107,32 @@ export function ProgressScreen({ onTabChange }) {
         {rounds.length} round{rounds.length !== 1 ? "s" : ""} logged
       </p>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginBottom: "1.5rem" }}>
-        {statCard("⛳", "Avg Score", avgScore)}
-        {statCard("🏆", "Best Round", bestScore)}
-        {statCard("📊", "Avg vs Par", avgVsPar !== null ? (parseFloat(avgVsPar) >= 0 ? "+" : "") + avgVsPar : null)}
-        {statCard("🎯", "GIR Rate", girRate !== null ? girRate + "%" : null)}
-        {statCard("🏌️", "FIR Rate", firRate !== null ? firRate + "%" : null)}
-        {statCard("📋", "Rounds", rounds.length)}
+      {sectionLabel("Scoring")}
+      <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "14px", padding: "0.75rem", marginBottom: "1.5rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+        {showToggle ? (
+          <div role="group" aria-label="Round length" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px", padding: "4px", background: "rgba(255,255,255,0.04)", borderRadius: "11px" }}>
+            {[18, 9].map((n) => (
+              <button key={n} type="button" aria-pressed={length === n} onClick={() => setLengthPick(n)}
+                style={{ minHeight: "44px", borderRadius: "8px", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.88rem", fontWeight: length === n ? 700 : 500,
+                  background: length === n ? "rgba(196,160,80,0.18)" : "transparent", color: length === n ? "var(--gold)" : "rgba(240,232,216,0.65)" }}>
+                {n} holes · {(n === 18 ? stats18 : stats9).count}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div style={{ fontSize: "0.78rem", color: "rgba(240,232,216,0.55)", fontFamily: "var(--font-body)", padding: "0 0.25rem" }}>{length}-hole rounds</div>
+        )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+          {statCard("⛳", "Avg Score", avgScore)}
+          {statCard("🏆", "Best Round", bestScore)}
+        </div>
+      </div>
+
+      {sectionLabel("All rounds")}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.6rem", marginBottom: "1.5rem" }}>
+        {smallCard("Avg vs Par", avgVsPar !== null ? (avgVsPar >= 0 ? "+" : "") + avgVsPar.toFixed(1) : null, "per 18 holes")}
+        {smallCard("GIR", girRate !== null ? girRate + "%" : null, "greens hit")}
+        {smallCard("FIR", firRate !== null ? firRate + "%" : null, "fairways hit")}
       </div>
 
       <div style={{ fontSize: "0.62rem", letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)", marginBottom: "0.75rem" }}>Recent Rounds</div>
@@ -111,7 +144,7 @@ export function ProgressScreen({ onTabChange }) {
             <div key={i} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "10px", padding: "0.875rem 1rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
                 <div style={{ fontSize: "0.9rem", color: "var(--cream)", fontFamily: "var(--font-body)", fontWeight: "500", marginBottom: "0.15rem" }}>{r.course?.name || "Unknown Course"}</div>
-                <div style={{ fontSize: "0.72rem", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)" }}>{r.date}{r.tees?.name ? ` · ${r.tees.name} Tees` : ""}</div>
+                <div style={{ fontSize: "0.72rem", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)" }}>{r.date}{r.tees?.name ? ` · ${r.tees.name} Tees` : ""}{lengthOf(r) ? ` · ${lengthOf(r)} holes` : ""}</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontFamily: "var(--font-display)", fontSize: "1.4rem", color: "var(--cream)", fontVariantNumeric: "tabular-nums" }}>{r.summary?.total ?? "—"}</div>

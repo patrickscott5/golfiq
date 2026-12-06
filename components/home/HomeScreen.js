@@ -2,6 +2,7 @@
 // components/home/HomeScreen.js
 // The screen GolfIQ opens on: what to do today, quick actions, goal progress, this month's focus, recent activity.
 
+import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { listPracticeSessions, listRounds } from "@/lib/db";
@@ -56,7 +57,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const { session: next, index: nextIndex, total: sessionCount, weekComplete } = nextPlanSession(plan, sessions);
 
   // ── Goal: compare like with like, so only full 18-hole rounds count toward the scoring average.
-  const eighteen = rounds.filter((r) => (r.summary?.holesPlayed ?? 0) >= 18 && r.summary?.total);
+  const eighteen = rounds.filter((r) => lengthOf(r) === 18 && r.summary?.total);
   const lastFive = eighteen.slice(-5);
   const avg = lastFive.length ? lastFive.reduce((a, r) => a + r.summary.total, 0) / lastFive.length : null;
   const scoringGoal = plan?.round_goals?.scoring_goal;
