@@ -1,12 +1,17 @@
 "use client";
 import { useState, useEffect } from "react";
-import { listRounds, migrateLocalRounds } from "@/lib/db";
+import { getProfile, listRounds, migrateLocalRounds, saveOfficialIndex } from "@/lib/db";
 import { avgVsParPer18, lengthOf, scoreStats } from "@/lib/roundStats";
+import { handicapIndex } from "@/lib/handicap";
 
 export function ProgressScreen({ onTabChange }) {
   const [rounds, setRounds] = useState([]);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | error
   const [lengthPick, setLengthPick] = useState(null); // null = 18 if they have any, else 9
+  const [official, setOfficial] = useState(null); // { index, date } entered by the golfer
+  const [editingIndex, setEditingIndex] = useState(false);
+  const [indexDraft, setIndexDraft] = useState("");
+  const [indexError, setIndexError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -14,6 +19,7 @@ export function ProgressScreen({ onTabChange }) {
       try {
         await migrateLocalRounds();
         const list = await listRounds();
+        getProfile().then((p) => { if (!cancelled && p?.officialIndex != null) setOfficial({ index: p.officialIndex, date: p.officialIndexDate }); }).catch(() => {});
         if (!cancelled) { setRounds(list); setLoadState("ready"); }
       } catch (e) {
         if (!cancelled) setLoadState("error");
@@ -54,6 +60,25 @@ export function ProgressScreen({ onTabChange }) {
   const length = lengthPick ?? (stats18.count || !stats9.count ? 18 : 9);
   const { avgScore, bestScore } = length === 18 ? stats18 : stats9;
   const avgVsPar = avgVsParPer18(rounds);
+  const hcp = handicapIndex(rounds, official?.index ?? null);
+
+  async function saveIndex() {
+    const raw = indexDraft.trim().replace(/^\+/, "");
+    // Plus handicaps (better than scratch) are stored as negatives, e.g. +1.2 → -1.2.
+    const value = indexDraft.trim().startsWith("+") ? -Number(raw) : Number(raw);
+    if (raw !== "" && (!Number.isFinite(value) || value < -10 || value > 54)) { setIndexError("Enter an index between +10 and 54.0"); return; }
+    setIndexError(null);
+    try {
+      const saved = await saveOfficialIndex(raw === "" ? null : Math.round(value * 10) / 10);
+      setOfficial(saved?.officialIndex != null ? { index: saved.officialIndex, date: saved.officialIndexDate } : null);
+      setEditingIndex(false);
+    } catch {
+      setIndexError("Couldn't save. Check your connection and try again.");
+    }
+  }
+  const showIndex = (v) => (v < 0 ? `+${Math.abs(v).toFixed(1)}` : v.toFixed(1));
+  // Each round's differential (a 9-hole round shows its pair's combined one), for the list below.
+  const diffByRound = new Map(hcp.differentials.flatMap((d) => d.rounds.map((r) => [r, d])));
   const showToggle = stats18.count > 0 && stats9.count > 0;
 
   let totalGIRNum = 0, totalGIRDen = 0;
@@ -107,6 +132,41 @@ export function ProgressScreen({ onTabChange }) {
         {rounds.length} round{rounds.length !== 1 ? "s" : ""} logged
       </p>
 
+      <div style={{ background: "linear-gradient(135deg, rgba(196,160,80,0.12), rgba(196,160,80,0.04))", border: "1px solid rgba(196,160,80,0.25)", borderRadius: "14px", padding: "1rem 1.2rem", marginBottom: "1.5rem", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
+        <span style={{ fontSize: "0.68rem", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--gold)", fontFamily: "var(--font-body)", fontWeight: 600 }}>Handicap index</span>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+            <span style={{ fontFamily: "var(--font-display)", fontSize: "2rem", color: official ? "var(--cream)" : "rgba(240,232,216,0.3)", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>{official ? showIndex(official.index) : "—"}</span>
+            <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)" }}>Official{official?.date ? ` · as of ${official.date}` : ""}</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+            <span style={{ fontFamily: "var(--font-display)", fontSize: "2rem", color: hcp.index != null ? "var(--cream)" : "rgba(240,232,216,0.3)", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>{hcp.index != null ? showIndex(hcp.index) : "—"}</span>
+            <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)", lineHeight: 1.4 }}>
+              {hcp.index != null
+                ? `GolfIQ estimate · best ${hcp.used.length} of ${Math.min(hcp.count, 20)}`
+                : `GolfIQ estimate · ${hcp.needed} more round${hcp.needed === 1 ? "" : "s"}${rounds.some((r) => lengthOf(r) === 9) ? " (two 9s = one)" : ""}`}
+            </span>
+          </div>
+        </div>
+        {editingIndex ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <input type="text" inputMode="decimal" aria-label="Official handicap index" placeholder="e.g. 12.4 (or +1.2)" value={indexDraft} onChange={(e) => setIndexDraft(e.target.value)} autoFocus
+                style={{ flex: 1, minWidth: 0, minHeight: "44px", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(196,160,80,0.3)", borderRadius: "8px", padding: "0 0.75rem", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "16px" }} />
+              <button type="button" onClick={saveIndex} style={{ minHeight: "44px", padding: "0 1rem", borderRadius: "8px", border: "none", background: "var(--gold)", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>Save</button>
+              <button type="button" onClick={() => { setEditingIndex(false); setIndexError(null); }} style={{ minHeight: "44px", padding: "0 0.8rem", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.12)", background: "transparent", color: "var(--cream-dim)", fontFamily: "var(--font-body)", cursor: "pointer" }}>Cancel</button>
+            </div>
+            <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.55)", fontFamily: "var(--font-body)" }}>From your GHIN app or club. Leave it empty and save to remove it.</span>
+            {indexError && <span role="alert" style={{ fontSize: "0.8rem", color: "#eb8f7a", fontFamily: "var(--font-body)" }}>{indexError}</span>}
+          </div>
+        ) : (
+          <button type="button" onClick={() => { setIndexDraft(official ? showIndex(official.index) : ""); setEditingIndex(true); }}
+            style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, minHeight: "32px", color: "var(--gold)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer" }}>
+            {official ? "Update official index" : "+ Add your official index (GHIN)"}
+          </button>
+        )}
+      </div>
+
       {sectionLabel("Scoring")}
       <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "14px", padding: "0.75rem", marginBottom: "1.5rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
         {showToggle ? (
@@ -149,6 +209,7 @@ export function ProgressScreen({ onTabChange }) {
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontFamily: "var(--font-display)", fontSize: "1.4rem", color: "var(--cream)", fontVariantNumeric: "tabular-nums" }}>{r.summary?.total ?? "—"}</div>
                 {vp !== null && vp !== undefined && <div style={{ fontSize: "0.75rem", color: vsParColor(vp), fontVariantNumeric: "tabular-nums", fontWeight: "600" }}>{vpStr}</div>}
+                {diffByRound.get(r) && <div style={{ fontSize: "0.68rem", color: "rgba(240,232,216,0.45)", fontVariantNumeric: "tabular-nums" }}>Diff {diffByRound.get(r).value.toFixed(1)}{diffByRound.get(r).rounds.length > 1 ? " (9+9)" : ""}</div>}
               </div>
             </div>
           );

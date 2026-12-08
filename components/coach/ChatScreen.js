@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { askClaude } from "@/lib/claude";
-import { addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
+import { handicapIndex } from "@/lib/handicap";
+import { getProfile, addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
   const [messages, setMessages] = useState([]);
@@ -10,6 +11,8 @@ export function ChatScreen({ plan }) {
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
   const [recentRounds, setRecentRounds] = useState([]);
+  const [handicap, setHandicap] = useState(null);
+  const [officialIndex, setOfficialIndex] = useState(null);
   const [recentSessions, setRecentSessions] = useState([]);
 
   // Load the conversation, and the golfer's last 10 rounds and practice sessions for the coach's context.
@@ -23,7 +26,12 @@ export function ChatScreen({ plan }) {
       } catch {}
       if (!cancelled) setHistoryLoaded(true);
     })();
-    listRounds().then((list) => { if (!cancelled) setRecentRounds(list.slice(-10)); }).catch(() => {});
+    Promise.all([listRounds(), getProfile().catch(() => null)]).then(([list, profile]) => {
+      if (cancelled) return;
+      setRecentRounds(list.slice(-10));
+      setOfficialIndex(profile?.officialIndex ?? null);
+      setHandicap(handicapIndex(list, profile?.officialIndex ?? null).index);
+    }).catch(() => {});
     listPracticeSessions().then((list) => { if (!cancelled) setRecentSessions(list.slice(-10)); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -64,6 +72,11 @@ ROADMAP: ${plan.roadmap?.philosophy || ""}
         ).join("\n")
       : "\nNo practice sessions logged yet.";
 
+    const handicapLine = [
+      officialIndex != null ? `\nOFFICIAL HANDICAP INDEX (entered by the golfer): ${officialIndex}` : "",
+      handicap != null ? `\nGOLFIQ ESTIMATED INDEX: ${handicap.toFixed(1)} (from their logged rounds; an estimate, not official)` : "",
+    ].join("");
+
     const roundContext = rounds.length > 0
       ? `\nRECENT ROUNDS (last ${rounds.length}):\n` + rounds.map(r =>
           `- ${r.date}: ${r.course?.name || "unnamed course"} (${r.tees?.name || ""} tees${r.layout ? `, ${r.layout}` : ""}), shot ${r.summary?.total ?? "?"}${r.summary?.vsPar !== undefined ? ` (${r.summary.vsPar >= 0 ? "+" : ""}${r.summary.vsPar})` : ""}${r.summary?.putts ? `, ${r.summary.putts} putts` : ""}${r.summary?.gir ? `, GIR: ${r.summary.gir}` : ""}${r.summary?.fir ? `, FIR: ${r.summary.fir}` : ""}.`
@@ -87,7 +100,7 @@ Formatting: Keep responses to 2-4 short paragraphs. Use plain text — no markdo
 THIS PLAYER'S PLAN:
 ${planSummary}
 ${sessionContext}
-${roundContext}
+${roundContext}${handicapLine}
 ---
 
 Remember: you are their coach, not a generic chatbot. Everything you say should feel like it was written specifically for this player's game.`;

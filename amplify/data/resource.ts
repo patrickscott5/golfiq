@@ -17,6 +17,25 @@ const schema = a.schema({
     .model({
       quizAnswers: a.json(),
       onboardingStage: a.string(),
+      // Official handicap index the golfer entered (e.g. from GHIN), and when.
+      officialIndex: a.float(),
+      officialIndexDate: a.date(),
+      // Read-only owner: a golfer can't reassign their records to someone else.
+      owner: a.string().authorization((allow) => [allow.owner().to(['read', 'delete'])]),
+    })
+    .authorization((allow) => [allow.owner()]),
+
+  // A goal the golfer set (or the quiz goal). Most kinds are tracked automatically from rounds:
+  // kind "score" | "stat" | "handicap" | "event" | "skill" (skill progress is marked by the golfer).
+  // details holds the target, e.g. { score: 80, holes: 18 } or { stat: "putts", target: 32 }.
+  Goal: a
+    .model({
+      title: a.string().required(),
+      kind: a.string().required(),
+      details: a.json(),
+      targetDate: a.date(),
+      status: a.string().default('active'), // active | done | archived
+      source: a.string(), // quiz | golfer | coach
       // Read-only owner: a golfer can't reassign their records to someone else.
       owner: a.string().authorization((allow) => [allow.owner().to(['read', 'delete'])]),
     })
