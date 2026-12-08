@@ -4,7 +4,7 @@
 // balls the golfer has today (range sessions) or the session's length in minutes (putting / short game).
 // Used on Home (compact: drill details on tap) and the Plan screen (detailed: everything shown).
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { BALL_RANGES, defaultBallRange, sizeSession } from "@/lib/sessionMath";
 
 const KIND_LABEL = { warmup: "Warm-up", main: "Main focus", secondary: "Second focus", finish: "Finish" };
@@ -21,24 +21,35 @@ function DrillDetails({ drill }) {
 }
 
 // rangeId / minutes: optional, for when the parent (the guided session) already chose them.
+// The bucket this golfer last picked on this device (null on the server or if storage is blocked).
+function readSavedRange() {
+  try {
+    const saved = localStorage.getItem(BUCKET_KEY);
+    return saved && BALL_RANGES.some((r) => r.id === saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+function subscribeStorage(onChange) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
 export function SessionBlocks({ session, answers, detailed = false, rangeId: chosenRange, minutes, showPicker = true }) {
-  const [rangeId, setRangeId] = useState(() => defaultBallRange(answers));
+  // Bucket shown: what they tapped here, else the session's suggestion (e.g. a small bucket on a
+  // split range + short game day), else what they last picked on this device, else from the quiz.
+  const suggested = BALL_RANGES.some((r) => r.id === session?.suggested_bucket) ? session.suggested_bucket : null;
+  const [picked, setPicked] = useState(null);
+  const savedRange = useSyncExternalStore(subscribeStorage, readSavedRange, () => null);
   const [open, setOpen] = useState({}); // which drills are expanded (compact view)
   const labelId = useId();
 
-  // Use the bucket size this golfer last picked on this device, if any.
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(BUCKET_KEY);
-      if (saved && BALL_RANGES.some((r) => r.id === saved)) setRangeId(saved);
-    } catch {}
-  }, []);
-
   function pickRange(id) {
-    setRangeId(id);
+    setPicked(id);
     try { localStorage.setItem(BUCKET_KEY, id); } catch {}
   }
 
+  const rangeId = picked || suggested || savedRange || defaultBallRange(answers);
   const activeRange = chosenRange || rangeId;
   const { totals, blocks } = sizeSession(session, activeRange, minutes);
   const unitWord = (u) => (u === "balls" ? "balls" : "min");

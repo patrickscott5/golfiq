@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ChatScreen } from "@/components/coach/ChatScreen";
 import { BottomNav } from "@/components/nav/BottomNav";
 import { HomeScreen } from "@/components/home/HomeScreen";
+import { PlanOverview } from "@/components/plan/PlanOverview";
 import { PlanResults } from "@/components/plan/PlanResults";
 import { PracticeCheckIn } from "@/components/practice/PracticeCheckIn";
 import { PracticeSession } from "@/components/practice/PracticeSession";
@@ -12,11 +13,11 @@ import { AvailabilityModal } from "@/components/profile/AvailabilityModal";
 import { ProfileScreen } from "@/components/profile/ProfileScreen";
 import { ProgressScreen } from "@/components/progress/ProgressScreen";
 import { ProgressBar } from "@/components/quiz/QuizControls";
-import { IntroScreen, LoadingScreen, QuizScreen, ReviewScreen } from "@/components/quiz/QuizScreens";
+import { LoadingScreen, QuizScreen, ReviewScreen } from "@/components/quiz/QuizScreens";
 import { RoundCheckIn } from "@/components/round/RoundCheckIn";
 import { generatePlan } from "@/lib/planGeneration";
-import { ALL_QUESTIONS_Q1, ALL_QUESTIONS_Q2, ALL_QUESTIONS_QS, QUIZ_1, QUIZ_2, QUIZ_SETUP } from "@/lib/quizData";
-import { getActivePlan, migrateLocalPlan, retireActivePlans, savePlan } from "@/lib/db";
+import { ALL_QUESTIONS, QUIZ } from "@/lib/quizData";
+import { getActivePlan, migrateLocalPlan, retireActivePlans, savePlan, updatePlanAnswers } from "@/lib/db";
 
 export default function GolfQuiz() {
   const { user, signOut } = useAuth();
@@ -25,6 +26,7 @@ export default function GolfQuiz() {
   const [answers, setAnswers] = useState({});
   const [qIndex, setQIndex] = useState(0);
   const [plan, setPlan] = useState(null);
+  const [planId, setPlanId] = useState(null);
   const [bootError, setBootError] = useState(false);
   const [planSaveError, setPlanSaveError] = useState(null);
 
@@ -39,6 +41,7 @@ export default function GolfQuiz() {
         if (cancelled) return;
         if (active?.plan) {
           setPlan(active.plan);
+          setPlanId(active.id);
           setAnswers(active.answers || {});
           setStage("plan");
         } else {
@@ -54,7 +57,7 @@ export default function GolfQuiz() {
   async function persistPlan(newPlan, newAnswers) {
     setPlanSaveError(null);
     try {
-      await savePlan(newPlan, newAnswers);
+      setPlanId(await savePlan(newPlan, newAnswers));
     } catch (e) {
       setPlanSaveError("Your plan was created but couldn't be saved to your account. It will be lost if you sign out — check your connection and regenerate it.");
     }
@@ -65,43 +68,26 @@ export default function GolfQuiz() {
 
   const handleAnswer = (id, val) => setAnswers((prev) => ({ ...prev, [id]: val }));
 
-  const currentQuestions =
-    stage === "quiz1" ? ALL_QUESTIONS_Q1 :
-    stage === "setup" ? ALL_QUESTIONS_QS :
-    stage === "quiz2" ? ALL_QUESTIONS_Q2 : [];
-
-  const totalQuestions = ALL_QUESTIONS_Q1.length + ALL_QUESTIONS_QS.length + ALL_QUESTIONS_Q2.length;
-  const q1Done = ALL_QUESTIONS_Q1.length;
-  const qsDone = q1Done + ALL_QUESTIONS_QS.length;
-
-  const globalProgress =
-    stage === "quiz1" ? qIndex + 1 :
-    stage === "setup" ? q1Done + qIndex + 1 :
-    stage === "quiz2" ? qsDone + qIndex + 1 :
-    stage === "review" ? totalQuestions : 0;
+  const totalQuestions = ALL_QUESTIONS.length;
+  const globalProgress = stage === "quiz" ? qIndex + 1 : stage === "review" ? totalQuestions : 0;
 
   const handleNext = () => {
-    if (qIndex < currentQuestions.length - 1) {
-      setQIndex(qIndex + 1);
-    } else if (stage === "quiz1") {
-      setStage("introSetup"); setQIndex(0);
-    } else if (stage === "setup") {
-      setStage("intro2"); setQIndex(0);
-    } else if (stage === "quiz2") {
-      setStage("review");
-    }
+    if (qIndex < ALL_QUESTIONS.length - 1) setQIndex(qIndex + 1);
+    else setStage("review");
   };
 
   const handleBack = () => {
-    if (qIndex > 0) {
-      setQIndex(qIndex - 1);
-    } else if (stage === "setup") {
-      setStage("quiz1"); setQIndex(ALL_QUESTIONS_Q1.length - 1);
-    } else if (stage === "quiz2") {
-      setStage("setup"); setQIndex(ALL_QUESTIONS_QS.length - 1);
-    } else if (stage === "review") {
-      setStage("quiz2"); setQIndex(ALL_QUESTIONS_Q2.length - 1);
-    }
+    if (stage === "review") { setStage("quiz"); setQIndex(ALL_QUESTIONS.length - 1); }
+    else if (qIndex > 0) setQIndex(qIndex - 1);
+    else setStage("landing");
+  };
+
+  // Profile details (body, bag, learning) are saved onto the active plan's answers, so the coach
+  // and future plans use them without regenerating anything now.
+  const handleSaveDetails = async (updated) => {
+    const next = { ...answers, ...updated };
+    if (planId) await updatePlanAnswers(planId, next);
+    setAnswers(next);
   };
 
   const handleGenerate = async () => {
@@ -110,7 +96,7 @@ export default function GolfQuiz() {
     try {
       const result = await generatePlan(answers);
       setPlan(result);
-      setStage("plan");
+      setStage("overview");
       setActiveTab("plan");
       await persistPlan(result, answers);
     } catch (e) {
@@ -138,7 +124,7 @@ export default function GolfQuiz() {
     try {
       const result = await generatePlan(updatedAnswers);
       setPlan(result);
-      setStage("plan");
+      setStage("overview");
       setActiveTab("plan");
       await persistPlan(result, updatedAnswers);
     } catch (e) {
@@ -148,7 +134,7 @@ export default function GolfQuiz() {
   };
 
   const showNav = stage === "plan";
-  const showProgress = ["quiz1", "setup", "quiz2", "review"].includes(stage);
+  const showProgress = ["quiz", "review"].includes(stage);
   const widePlan = stage === "plan" && activeTab === "plan";
 
   // Tab label for header
@@ -238,29 +224,25 @@ export default function GolfQuiz() {
                 <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 5vw, 2.8rem)", fontWeight: "400", color: "var(--cream)", lineHeight: "1.2", marginBottom: "1rem", letterSpacing: "-0.02em" }}>
                   Your personal<br /><em style={{ color: "var(--gold)", fontStyle: "italic" }}>caddie awaits.</em>
                 </h1>
-                <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.95rem", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto 2.5rem" }}>
-                  Answer three short quizzes and we&apos;ll build a personalized golf improvement plan — priorities, drills, schedule, and mental game focus — tailored entirely to your game and your life.
-                </p>
-                <div style={{ display: "flex", gap: "1.5rem", justifyContent: "center", marginBottom: "2.5rem" }}>
-                  {[["~10 min", "To complete"], ["3 sections", "Profile + Setup + Goals"], ["8 sections", "In your plan"]].map(([val, label]) => (
-                    <div key={label} style={{ textAlign: "center" }}>
-                      <div style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem", color: "var(--gold)", marginBottom: "0.2rem" }}>{val}</div>
-                      <div style={{ fontSize: "0.7rem", color: "var(--cream-dim)", fontFamily: "var(--font-body)", letterSpacing: "0.05em", textTransform: "uppercase" }}>{label}</div>
-                    </div>
+                <ul style={{ listStyle: "none", padding: 0, margin: "0 auto 2rem", maxWidth: "320px", display: "flex", flexDirection: "column", gap: "0.6rem", textAlign: "left" }}>
+                  {["Your top 3 things to fix", "A weekly practice schedule", "Sessions sized to your bucket"].map((t) => (
+                    <li key={t} style={{ display: "flex", gap: "0.6rem", alignItems: "baseline", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "0.95rem" }}>
+                      <span style={{ color: "var(--gold)" }}>✓</span>{t}
+                    </li>
                   ))}
+                </ul>
+                <div style={{ fontSize: "0.8rem", color: "var(--cream-dim)", fontFamily: "var(--font-body)", letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: "1.25rem" }}>
+                  10 questions · About 2 minutes
                 </div>
-                <button onClick={() => setStage("intro1")} style={{ padding: "1rem 3rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "1rem", fontWeight: "700", cursor: "pointer", letterSpacing: "0.06em", boxShadow: "0 8px 32px rgba(196,160,80,0.25)" }}>
-                  Start My Assessment →
+                <button onClick={() => { setStage("quiz"); setQIndex(0); }} style={{ padding: "1rem 3rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "1rem", fontWeight: "700", cursor: "pointer", letterSpacing: "0.06em", boxShadow: "0 8px 32px rgba(196,160,80,0.25)" }}>
+                  Build my plan →
                 </button>
               </div>
             )}
 
-            {stage === "intro1" && <IntroScreen quiz={QUIZ_1} quizNum={1} quizTotal={3} onStart={() => { setStage("quiz1"); setQIndex(0); }} />}
-            {stage === "quiz1" && <QuizScreen quiz={QUIZ_1} questions={ALL_QUESTIONS_Q1} answers={answers} onAnswer={handleAnswer} onNext={handleNext} onBack={handleBack} qIndex={qIndex} canGoBack={qIndex > 0} />}
-            {stage === "introSetup" && <IntroScreen quiz={QUIZ_SETUP} quizNum={2} quizTotal={3} onStart={() => { setStage("setup"); setQIndex(0); }} />}
-            {stage === "setup" && <QuizScreen quiz={QUIZ_SETUP} questions={ALL_QUESTIONS_QS} answers={answers} onAnswer={handleAnswer} onNext={handleNext} onBack={handleBack} qIndex={qIndex} canGoBack={true} />}
-            {stage === "intro2" && <IntroScreen quiz={QUIZ_2} quizNum={3} quizTotal={3} onStart={() => { setStage("quiz2"); setQIndex(0); }} />}
-            {stage === "quiz2" && <QuizScreen quiz={QUIZ_2} questions={ALL_QUESTIONS_Q2} answers={answers} onAnswer={handleAnswer} onNext={handleNext} onBack={handleBack} qIndex={qIndex} canGoBack={true} />}
+            {stage === "quiz" && <QuizScreen quiz={QUIZ} questions={ALL_QUESTIONS} answers={answers} onAnswer={handleAnswer} onNext={handleNext} onBack={handleBack} qIndex={qIndex} canGoBack={true} />}
+
+            {stage === "overview" && plan && <PlanOverview plan={plan} onContinue={() => { setStage("plan"); setActiveTab("plan"); }} />}
 
             {stage === "review" && (
               <>
@@ -284,13 +266,13 @@ export default function GolfQuiz() {
                   </div>
                 )}
                 {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={setActiveTab} />}
-                {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} />}
+                {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} />}
                 {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
                 {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
                 {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}
                 {activeTab === "chat" && <ChatScreen plan={plan} />}
                 {activeTab === "progress" && <ProgressScreen onTabChange={setActiveTab} />}
-                {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} />}
+                {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} answers={answers} onSaveDetails={handleSaveDetails} />}
               </>
             )}
           </div>

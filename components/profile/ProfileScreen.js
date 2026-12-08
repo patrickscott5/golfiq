@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { updateUserAttributes } from "aws-amplify/auth";
+import { GolferDetails } from "@/components/profile/GolferDetails";
 
-export function ProfileScreen({ user, onSignOut }) {
+export function ProfileScreen({ user, onSignOut, answers, onSaveDetails }) {
   const [editing, setEditing] = useState(false);
   const [nameValue, setNameValue] = useState(user?.name || "");
   const [saving, setSaving] = useState(false);
@@ -85,6 +86,9 @@ export function ProfileScreen({ user, onSignOut }) {
           <div style={valueStyle}>{user?.email || "—"}</div>
         </div>
       </div>
+
+      {/* Optional golfer details (moved out of the quiz) */}
+      {onSaveDetails && <GolferDetails answers={answers} onSave={onSaveDetails} sectionStyle={sectionStyle} labelStyle={labelStyle} />}
 
       {/* Subscription section */}
       <div style={sectionStyle}>

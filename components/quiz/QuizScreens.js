@@ -1,19 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MultiSelect, SingleSelect, getSectionForQuestion } from "@/components/quiz/QuizControls";
-import { ALL_QUESTIONS_Q1, ALL_QUESTIONS_Q2, ALL_QUESTIONS_QS } from "@/lib/quizData";
-
-export function IntroScreen({ quiz, onStart, quizNum, quizTotal = 3 }) {
-  return (
-    <div style={{ textAlign: "center", animation: "fadeSlideIn 0.4s ease forwards" }}>
-      <div style={{ fontSize: "3.5rem", marginBottom: "1rem" }}>{quiz.icon}</div>
-      <div style={{ fontSize: "0.7rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--gold)", marginBottom: "0.75rem", fontFamily: "var(--font-body)" }}>Section {quizNum} of {quizTotal}</div>
-      <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.6rem, 4vw, 2.2rem)", fontWeight: "400", color: "var(--cream)", marginBottom: "0.75rem", letterSpacing: "-0.02em" }}>{quiz.title}</h2>
-      <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "1rem", lineHeight: "1.6", maxWidth: "360px", margin: "0 auto 2.5rem" }}>{quiz.subtitle}</p>
-      <button onClick={onStart} style={{ padding: "0.875rem 2.5rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: "700", cursor: "pointer", letterSpacing: "0.06em" }}>Begin →</button>
-    </div>
-  );
-}
+import { ALL_QUESTIONS } from "@/lib/quizData";
 
 export function QuizScreen({ quiz, questions, answers, onAnswer, onNext, onBack, qIndex, canGoBack }) {
   const q = questions[qIndex];
@@ -32,7 +20,7 @@ export function QuizScreen({ quiz, questions, answers, onAnswer, onNext, onBack,
           <button onClick={onBack} style={{ padding: "0.75rem 1.5rem", background: "transparent", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.875rem", cursor: "pointer" }}>← Back</button>
         )}
         <button onClick={onNext} disabled={!canAdvance} style={{ flex: 1, padding: "0.875rem 2rem", background: canAdvance ? "linear-gradient(135deg, var(--gold-dim), var(--gold))" : "rgba(255,255,255,0.05)", border: "none", borderRadius: "8px", color: canAdvance ? "var(--green-deep)" : "rgba(255,255,255,0.2)", fontFamily: "var(--font-body)", fontSize: "0.9rem", fontWeight: "600", cursor: canAdvance ? "pointer" : "not-allowed", letterSpacing: "0.05em", transition: "all 0.2s ease" }}>
-          {qIndex === questions.length - 1 ? "Complete Section →" : "Next →"}
+          {qIndex === questions.length - 1 ? "Review answers →" : "Next →"}
         </button>
       </div>
     </div>
@@ -40,7 +28,7 @@ export function QuizScreen({ quiz, questions, answers, onAnswer, onNext, onBack,
 }
 
 export function ReviewScreen({ answers, onSubmit, onBack }) {
-  const allQ = [...ALL_QUESTIONS_Q1, ...ALL_QUESTIONS_QS, ...ALL_QUESTIONS_Q2];
+  const allQ = ALL_QUESTIONS;
   return (
     <div style={{ animation: "fadeSlideIn 0.35s ease forwards" }}>
       <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 3vw, 1.8rem)", fontWeight: "400", color: "var(--cream)", marginBottom: "0.5rem" }}>Review Your Answers</h2>
@@ -68,10 +56,10 @@ export function ReviewScreen({ answers, onSubmit, onBack }) {
 export function LoadingScreen() {
   const steps = ["Analyzing your player profile…","Identifying your top priorities…","Building your practice schedule…","Selecting your drills…","Crafting your mental game plan…","Finalizing your golf plan…"];
   const [step, setStep] = useState(0);
-  useState(() => {
+  useEffect(() => {
     const interval = setInterval(() => setStep((s) => (s + 1 < steps.length ? s + 1 : s)), 2800);
     return () => clearInterval(interval);
-  });
+  }, [steps.length]);
   return (
     <div style={{ textAlign: "center", padding: "2rem 0", animation: "fadeSlideIn 0.4s ease forwards" }}>
       <div style={{ position: "relative", width: "80px", height: "80px", margin: "0 auto 2rem" }}>

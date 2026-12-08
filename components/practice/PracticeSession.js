@@ -81,7 +81,12 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
   const picked = FACILITIES.filter((f) => facilityIds.includes(f.id));
   const hasBalls = picked.some((f) => f.unit === "balls");
   const hasMinutes = picked.some((f) => f.unit === "minutes");
-  const todayMinutes = minutes ?? defaultMinutes(answers, hasBalls);
+  // On a plan day, a split session (range then short game) suggests how long the short game part is.
+  const planNext = nextPlanSession(plan, history).session;
+  const planShortGame = sessionType === "plan" && hasBalls && Number(planNext?.short_game_minutes) > 0
+    ? MINUTE_OPTIONS.reduce((a, b) => (Math.abs(b - planNext.short_game_minutes) < Math.abs(a - planNext.short_game_minutes) ? b : a))
+    : null;
+  const todayMinutes = minutes ?? planShortGame ?? defaultMinutes(answers, hasBalls);
   const ballRange = BALL_RANGES.find((r) => r.id === rangeId);
   const sized = session ? sizeSession(session, rangeId, todayMinutes) : null;
   const block = sized?.blocks[blockIndex];

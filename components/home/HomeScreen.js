@@ -6,7 +6,7 @@ import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { listPracticeSessions, listRounds } from "@/lib/db";
-import { nextPlanSession } from "@/lib/planProgress";
+import { headlineDrills, nextPlanSession, sessionDrills } from "@/lib/planProgress";
 
 const card = {
   background: "rgba(255,255,255,0.04)",
@@ -96,6 +96,16 @@ export function HomeScreen({ user, plan, onTabChange }) {
             </span>
             {next.goal && <p style={{ margin: "0.25rem 0 0", fontSize: "0.88rem", color: "rgba(240,232,216,0.8)", lineHeight: 1.55 }}>{next.goal}</p>}
           </div>
+
+          {sessionDrills(next).length > 0 && (
+            <div style={{ display: "flex", gap: "0.6rem", alignItems: "baseline", background: "rgba(0,0,0,0.15)", border: "1px solid rgba(196,160,80,0.2)", borderRadius: "10px", padding: "0.6rem 0.8rem" }}>
+              <span aria-hidden="true">🏌️</span>
+              <span style={{ display: "flex", flexDirection: "column", gap: "0.1rem" }}>
+                <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--gold)" }}>{sessionDrills(next).length} drills picked for you</span>
+                <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.75)" }}>{headlineDrills(next).map((d) => d.name).join(" → ")}</span>
+              </span>
+            </div>
+          )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <button type="button" onClick={() => onTabChange("session")}
