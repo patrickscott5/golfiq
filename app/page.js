@@ -15,6 +15,7 @@ import { ProgressScreen } from "@/components/progress/ProgressScreen";
 import { ProgressBar } from "@/components/quiz/QuizControls";
 import { LoadingScreen, QuizScreen, ReviewScreen } from "@/components/quiz/QuizScreens";
 import { RoundCheckIn } from "@/components/round/RoundCheckIn";
+import { TestsScreen } from "@/components/tests/TestsScreen";
 import { generatePlan } from "@/lib/planGeneration";
 import { ALL_QUESTIONS, QUIZ } from "@/lib/quizData";
 import { getActivePlan, migrateLocalPlan, retireActivePlans, savePlan, updatePlanAnswers } from "@/lib/db";
@@ -147,6 +148,7 @@ export default function GolfQuiz() {
   const tabLabel = {
     home: "Today",
     session: "Practice Session",
+    tests: "Practice Tests",
     plan: "Your Improvement Plan",
     practice: "Log Practice",
     round: "Log a Round",
@@ -273,6 +275,7 @@ export default function GolfQuiz() {
                 )}
                 {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={goTo} />}
                 {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} initialTab={planTab} />}
+                {activeTab === "tests" && <TestsScreen answers={answers} />}
                 {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
                 {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
                 {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}

@@ -137,10 +137,11 @@ export function HomeScreen({ user, plan, onTabChange }) {
       )}
 
       {/* Quick actions */}
-      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.6rem" }}>
+      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
         {[
           { id: "round", icon: "flag", label: "Log round" },
           { id: "practice", icon: "practice", label: "Log practice" },
+          { id: "tests", icon: "star", label: "Take a test" },
           { id: "chat", icon: "coach", label: "Ask coach" },
         ].map((a) => (
           <button key={a.id} type="button" onClick={() => onTabChange(a.id)}

@@ -41,6 +41,18 @@ const schema = a.schema({
     })
     .authorization((allow) => [allow.owner()]),
 
+  // One benchmark practice test result (lib/practiceTests.js defines the tests).
+  TestResult: a
+    .model({
+      testId: a.string().required(),
+      score: a.integer().required(),
+      max: a.integer(), // null for open-ended tests such as a longest streak
+      takenOn: a.date().required(),
+      // Read-only owner: a golfer can't reassign their records to someone else.
+      owner: a.string().authorization((allow) => [allow.owner().to(['read', 'delete'])]),
+    })
+    .authorization((allow) => [allow.owner()]),
+
   // The AI-generated plan (was golfiq_plan). Old plans are kept with isActive = false,
   // so the coach can see how the plan has changed over time.
   Plan: a
