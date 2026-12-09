@@ -2,7 +2,8 @@
 import { useState, useEffect, useRef } from "react";
 import { askClaude } from "@/lib/claude";
 import { handicapIndex } from "@/lib/handicap";
-import { getProfile, addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
+import { goalsForCoach, parseGoalProposal, baselineFor } from "@/lib/goals";
+import { getProfile, listGoals, saveGoal, addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
   const [messages, setMessages] = useState([]);
@@ -13,6 +14,10 @@ export function ChatScreen({ plan }) {
   const [recentRounds, setRecentRounds] = useState([]);
   const [handicap, setHandicap] = useState(null);
   const [officialIndex, setOfficialIndex] = useState(null);
+  const [allRounds, setAllRounds] = useState([]);
+  const [goals, setGoals] = useState([]);
+  const [savingGoal, setSavingGoal] = useState(null); // message ts being saved
+  const [goalError, setGoalError] = useState(null);
   const [recentSessions, setRecentSessions] = useState([]);
 
   // Load the conversation, and the golfer's last 10 rounds and practice sessions for the coach's context.
@@ -29,12 +34,31 @@ export function ChatScreen({ plan }) {
     Promise.all([listRounds(), getProfile().catch(() => null)]).then(([list, profile]) => {
       if (cancelled) return;
       setRecentRounds(list.slice(-10));
+      setAllRounds(list);
       setOfficialIndex(profile?.officialIndex ?? null);
       setHandicap(handicapIndex(list, profile?.officialIndex ?? null).index);
     }).catch(() => {});
     listPracticeSessions().then((list) => { if (!cancelled) setRecentSessions(list.slice(-10)); }).catch(() => {});
+    listGoals().then((g) => { if (!cancelled) setGoals(g); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  // A goal the coach proposed counts as saved once a goal with the same type and title exists.
+  const isSaved = (goal) => goals.some((g) => g.kind === goal.kind && g.title.toLowerCase() === goal.title.toLowerCase() && g.status !== "archived");
+
+  async function saveProposedGoal(goal, ts) {
+    setSavingGoal(ts);
+    setGoalError(null);
+    try {
+      const baseline = baselineFor(goal.kind, goal.details, { rounds: allRounds, officialIndex });
+      const saved = await saveGoal({ ...goal, details: { ...goal.details, ...baseline }, source: "coach" });
+      setGoals((g) => [...g, saved]);
+    } catch {
+      setGoalError(ts);
+    } finally {
+      setSavingGoal(null);
+    }
+  }
 
   // Scroll to bottom whenever messages change
   useEffect(() => {
@@ -94,6 +118,16 @@ Your coaching philosophy:
 
 You have full access to this player's profile, plan, and logged sessions. Use this context to give hyper-personalized advice — reference their specific drills, struggles, and goals. Keep responses conversational, specific, and actionable. If they ask a question you can answer with their data, do it. If they're being too hard on themselves, challenge that. If they're slacking, hold them accountable with warmth.
 
+GOALS: The golfer's current goals are listed below. If they say they want to achieve something that would make a good goal and it isn't already one, you may propose ONE goal by ending your reply with a single line exactly like this (the app hides it and shows a "Save as goal" button; never mention the tag or JSON, just say something like "Want to make that a goal? Tap Save below."):
+<goal>{"kind":"score","title":"Break 80","details":{"score":80,"holes":18},"targetDate":null}</goal>
+Kinds and details:
+- score: {"score": number, "holes": 18 or 9}. "Break 80" means score 80.
+- stat: {"stat": "putts" | "penalties" | "gir" | "fir", "target": number}. putts and penalties are per round (lower is better); gir and fir are percentages (higher is better).
+- handicap: {"target": number}
+- event: {} and a "targetDate" is required (a tournament, trip or match they want to be ready for)
+- skill: {} with the skill in their own words as the title (e.g. "Hit driver with confidence on tight holes")
+"targetDate" is "YYYY-MM-DD" only if they gave a timeframe, otherwise null. Today is ${new Date().toISOString().slice(0, 10)}. Only propose when they've expressed something they want to achieve; never on every message.
+
 Formatting: Keep responses to 2-4 short paragraphs. Use plain text — no markdown headers or bullet points unless listing drills/steps. Be warm but not sycophantic.
 
 ---
@@ -101,6 +135,9 @@ THIS PLAYER'S PLAN:
 ${planSummary}
 ${sessionContext}
 ${roundContext}${handicapLine}
+
+THEIR GOALS:
+${goalsForCoach(goals, { rounds: allRounds, officialIndex })}
 ---
 
 Remember: you are their coach, not a generic chatbot. Everything you say should feel like it was written specifically for this player's game.`;
@@ -188,7 +225,28 @@ Remember: you are their coach, not a generic chatbot. Everything you say should 
               borderBottomRightRadius: msg.role === "user" ? "4px" : "12px",
               borderBottomLeftRadius: msg.role === "assistant" ? "4px" : "12px",
             }}>
-              {msg.content}
+              {msg.role === "assistant" ? parseGoalProposal(msg.content).text : msg.content}
+              {msg.role === "assistant" && !msg.error && (() => {
+                const { goal } = parseGoalProposal(msg.content);
+                const key = msg.ts ?? `i${i}`;
+                if (!goal) return null;
+                const saved = isSaved(goal);
+                return (
+                  <div style={{ marginTop: "0.75rem", whiteSpace: "normal", background: "rgba(196,160,80,0.08)", border: "1px solid rgba(196,160,80,0.3)", borderRadius: "10px", padding: "0.7rem 0.8rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <span style={{ fontSize: "0.7rem", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--gold)", fontWeight: 600 }}>Suggested goal</span>
+                    <span style={{ fontWeight: 700 }}>{goal.title}{goal.targetDate ? <span style={{ fontWeight: 400, color: "rgba(240,232,216,0.6)" }}> · by {goal.targetDate}</span> : null}</span>
+                    {saved ? (
+                      <span style={{ fontSize: "0.82rem", color: "#6fcf97" }}>✓ Saved. Find it in My Plan → Goals.</span>
+                    ) : (
+                      <button type="button" onClick={() => saveProposedGoal(goal, key)} disabled={savingGoal === key}
+                        style={{ alignSelf: "flex-start", minHeight: "40px", padding: "0 1rem", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>
+                        {savingGoal === key ? "Saving…" : "Save as goal"}
+                      </button>
+                    )}
+                    {goalError === key && <span role="alert" style={{ fontSize: "0.8rem", color: "#eb8f7a" }}>Couldn&apos;t save. Check your connection and try again.</span>}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         ))}

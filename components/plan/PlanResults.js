@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { Tag } from "@/components/plan/PlanParts";
+import { GoalsPanel } from "@/components/plan/GoalsPanel";
 import { SessionBlocks } from "@/components/plan/SessionBlocks";
 import { Icon } from "@/components/ui/Icon";
 import { sessionDrills } from "@/lib/planProgress";
@@ -143,6 +144,7 @@ export function PlanResults({ plan, answers, onRetake, onUpdateAvailability, onS
 
         {tab === "goals" && (
           <>
+            <GoalsPanel plan={plan} />
             {round_goals.process_goals?.length > 0 && (
               <div style={{ ...card, padding: "0.9rem 1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                 <span style={eyebrow}>On the course</span>
