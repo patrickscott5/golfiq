@@ -64,6 +64,12 @@ export default function GolfQuiz() {
   }
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("home");
+  const [planTab, setPlanTab] = useState("priorities"); // which My Plan tab opens (Home's goal links open Goals)
+  // "goals" is a shortcut to My Plan on its Goals tab; anything else is a bottom-bar tab.
+  const goTo = (tab) => {
+    if (tab === "goals") { setPlanTab("goals"); setActiveTab("plan"); }
+    else { setPlanTab("priorities"); setActiveTab(tab); }
+  };
   const [showAvailability, setShowAvailability] = useState(false);
 
   const handleAnswer = (id, val) => setAnswers((prev) => ({ ...prev, [id]: val }));
@@ -265,8 +271,8 @@ export default function GolfQuiz() {
                     {planSaveError}
                   </div>
                 )}
-                {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={setActiveTab} />}
-                {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} />}
+                {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={goTo} />}
+                {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} initialTab={planTab} />}
                 {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
                 {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
                 {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}
@@ -283,7 +289,7 @@ export default function GolfQuiz() {
         </div>
 
         {/* Bottom nav — only shows after plan is generated */}
-        {showNav && <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />}
+        {showNav && <BottomNav activeTab={activeTab} onTabChange={goTo} />}
 
         {/* Availability modal */}
         {showAvailability && (

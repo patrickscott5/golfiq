@@ -60,8 +60,8 @@ function Expandable({ title, sub, right, children, highlight }) {
   );
 }
 
-export function PlanResults({ plan, answers, onRetake, onUpdateAvailability, onShowOverview, onGoHome }) {
-  const [tab, setTab] = useState("priorities");
+export function PlanResults({ plan, answers, onRetake, onUpdateAvailability, onShowOverview, onGoHome, initialTab = "priorities" }) {
+  const [tab, setTab] = useState(initialTab);
   const { priorities = [], schedule = {}, round_goals = {}, mental_game = {}, checkin, roadmap } = plan;
   const sessions = schedule.sessions || [];
   // How many of this week's sessions work on each priority (by tag, else by matching words).

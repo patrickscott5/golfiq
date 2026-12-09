@@ -5,7 +5,8 @@
 import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { listPracticeSessions, listRounds } from "@/lib/db";
+import { getProfile, listGoals, listPracticeSessions, listRounds } from "@/lib/db";
+import { GOAL_KINDS, goalProgress } from "@/lib/goals";
 import { headlineDrills, nextPlanSession, sessionDrills } from "@/lib/planProgress";
 
 const card = {
@@ -40,13 +41,17 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const [rounds, setRounds] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [goals, setGoals] = useState([]);
+  const [officialIndex, setOfficialIndex] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listRounds().catch(() => []), listPracticeSessions().catch(() => [])]).then(([r, s]) => {
+    Promise.all([listRounds().catch(() => []), listPracticeSessions().catch(() => []), listGoals().catch(() => []), getProfile().catch(() => null)]).then(([r, s, g, p]) => {
       if (cancelled) return;
       setRounds(r);
       setSessions(s);
+      setGoals(g);
+      setOfficialIndex(p?.officialIndex ?? null);
       setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -63,6 +68,11 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const scoringGoal = plan?.round_goals?.scoring_goal;
   const target = goalNumber(scoringGoal);
   const toGo = avg !== null && target !== null ? avg - target : null;
+
+  // Top goal: the oldest active one (the golfer's first priority), with how many more there are.
+  const activeGoals = goals.filter((g) => g.status === "active");
+  const topGoal = activeGoals[0] || null;
+  const topProgress = topGoal ? goalProgress(topGoal, { rounds, officialIndex }) : null;
 
   const lastRound = rounds.at(-1);
   const lastPractice = sessions.at(-1);
@@ -141,8 +151,32 @@ export function HomeScreen({ user, plan, onTabChange }) {
         ))}
       </nav>
 
-      {/* Goal */}
-      {scoringGoal && (
+      {/* Goal: the golfer's own top goal once they have one */}
+      {topGoal && (
+        <section aria-label="Your goal" style={{ ...card, display: "flex", flexDirection: "column", gap: "0.6rem", ...(topProgress.met ? { border: "1px solid rgba(111,207,151,0.35)" } : {}) }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
+            <span style={eyebrow}>Your goal</span>
+            <button type="button" onClick={() => onTabChange("goals")} style={{ background: "none", border: "none", padding: 0, minHeight: "32px", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.78rem", color: "var(--gold)" }}>
+              {activeGoals.length > 1 ? `+${activeGoals.length - 1} more →` : "All goals →"}
+            </button>
+          </div>
+          <span style={{ display: "flex", gap: "0.55rem", alignItems: "baseline" }}>
+            <span aria-hidden="true">{topProgress.met ? "✅" : GOAL_KINDS.find((k) => k.id === topGoal.kind)?.icon}</span>
+            <span style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", color: "var(--cream)", lineHeight: 1.35 }}>{topGoal.title}</span>
+          </span>
+          {(topProgress.fraction != null || topProgress.met) && (
+            <div aria-hidden="true" style={{ height: "6px", borderRadius: "3px", background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+              <div style={{ width: `${Math.round((topProgress.met ? 1 : topProgress.fraction) * 100)}%`, height: "100%", background: topProgress.met ? "#6fcf97" : "linear-gradient(90deg, var(--gold-dim), var(--gold))" }} />
+            </div>
+          )}
+          <span style={{ fontSize: "0.8rem", color: topProgress.met ? "#6fcf97" : "rgba(240,232,216,0.65)" }}>
+            {topProgress.line}{topGoal.targetDate && topProgress.daysLeft != null && topProgress.daysLeft >= 0 && topGoal.kind !== "event" && !topProgress.met ? ` · ${topProgress.daysLeft} days left` : ""}
+          </span>
+        </section>
+      )}
+
+      {/* Goal: the plan's scoring goal until the golfer sets their own */}
+      {!topGoal && scoringGoal && (
         <section aria-label="Your goal" style={{ ...card, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
             <span style={eyebrow}>Your goal</span>
@@ -162,6 +196,11 @@ export function HomeScreen({ user, plan, onTabChange }) {
               ? "Log an 18-hole round to start tracking your scoring average."
               : toGo === null ? "" : toGo <= 0 ? "You're on target. Keep it going." : `${toGo.toFixed(1)} strokes to go`}
           </span>
+          {loaded && (
+            <button type="button" onClick={() => onTabChange("goals")} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, minHeight: "32px", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.8rem", color: "var(--gold)" }}>
+              Set your own goals →
+            </button>
+          )}
         </section>
       )}
 
