@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
-import { getProfile, listRounds, migrateLocalRounds, saveOfficialIndex } from "@/lib/db";
+import { getProfile, listRounds, listTestResults, migrateLocalRounds, saveOfficialIndex } from "@/lib/db";
+import { Recent } from "@/components/tests/TestsScreen";
+import { PRACTICE_TESTS, testSummary } from "@/lib/practiceTests";
 import { avgVsParPer18, lengthOf, scoreStats } from "@/lib/roundStats";
 import { handicapIndex } from "@/lib/handicap";
 
@@ -9,6 +11,7 @@ export function ProgressScreen({ onTabChange }) {
   const [loadState, setLoadState] = useState("loading"); // loading | ready | error
   const [lengthPick, setLengthPick] = useState(null); // null = 18 if they have any, else 9
   const [official, setOfficial] = useState(null); // { index, date } entered by the golfer
+  const [testResults, setTestResults] = useState([]);
   const [editingIndex, setEditingIndex] = useState(false);
   const [indexDraft, setIndexDraft] = useState("");
   const [indexError, setIndexError] = useState(null);
@@ -19,6 +22,7 @@ export function ProgressScreen({ onTabChange }) {
       try {
         await migrateLocalRounds();
         const list = await listRounds();
+        listTestResults().then((t) => { if (!cancelled) setTestResults(t); }).catch(() => {});
         getProfile().then((p) => { if (!cancelled && p?.officialIndex != null) setOfficial({ index: p.officialIndex, date: p.officialIndexDate }); }).catch(() => {});
         if (!cancelled) { setRounds(list); setLoadState("ready"); }
       } catch (e) {
@@ -194,6 +198,39 @@ export function ProgressScreen({ onTabChange }) {
         {smallCard("GIR", girRate !== null ? girRate + "%" : null, "greens hit")}
         {smallCard("FIR", firRate !== null ? firRate + "%" : null, "fairways hit")}
       </div>
+
+      {sectionLabel("Practice tests")}
+      {(() => {
+        const taken = PRACTICE_TESTS.map((t) => ({ t, sum: testSummary(testResults, t.id) })).filter((x) => x.sum.count > 0);
+        if (!taken.length) {
+          return (
+            <button type="button" onClick={() => onTabChange && onTabChange("tests")}
+              style={{ width: "100%", marginBottom: "1.5rem", minHeight: "52px", padding: "0.75rem 1rem", background: "rgba(255,255,255,0.03)", border: "1px dashed rgba(240,232,216,0.2)", borderRadius: "12px", color: "rgba(240,232,216,0.7)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer", textAlign: "left" }}>
+              Take a practice test to see your practice measured →
+            </button>
+          );
+        }
+        const arrow = { up: ["↑", "#6fcf97"], down: ["↓", "#e07b5a"], flat: ["→", "rgba(240,232,216,0.6)"] };
+        return (
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "12px", padding: "0.2rem 1rem", marginBottom: "1.5rem" }}>
+            {taken.map(({ t, sum }, i) => (
+              <button key={t.id} type="button" onClick={() => onTabChange && onTabChange("tests")}
+                style={{ width: "100%", background: "none", border: "none", borderTop: i ? "1px solid rgba(255,255,255,0.06)" : "none", padding: "0.7rem 0", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-body)" }}>
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                  <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--cream)" }}>{t.name}</span>
+                  <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.55)" }}>{sum.count} result{sum.count === 1 ? "" : "s"} · best {sum.best}{t.max ? `/${t.max}` : ""}</span>
+                </span>
+                <Recent scores={sum.recent} max={t.max} />
+                <span style={{ display: "flex", alignItems: "baseline", gap: "0.3rem", minWidth: "3.6rem", justifyContent: "flex-end" }}>
+                  {sum.trend && <span style={{ fontSize: "0.85rem", color: arrow[sum.trend][1] }} aria-label={`trending ${sum.trend}`}>{arrow[sum.trend][0]}</span>}
+                  <span style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem", color: "var(--cream)", fontVariantNumeric: "tabular-nums" }}>{sum.last}</span>
+                  {t.max && <span style={{ fontSize: "0.72rem", color: "rgba(240,232,216,0.45)" }}>/{t.max}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
 
       <div style={{ fontSize: "0.62rem", letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)", marginBottom: "0.75rem" }}>Recent Rounds</div>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>

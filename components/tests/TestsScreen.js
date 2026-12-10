@@ -24,7 +24,7 @@ const stepBtn = {
 const TREND = { up: "↑ trending up", down: "↓ trending down", flat: "→ holding steady" };
 
 // Tiny bar strip of recent scores (no chart library needed).
-function Recent({ scores, max }) {
+export function Recent({ scores, max }) {
   if (scores.length < 2) return null;
   const top = max || Math.max(...scores, 1);
   return (
