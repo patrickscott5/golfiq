@@ -59,7 +59,7 @@ function TestCard({ test, summary, onStart, locked }) {
   );
 }
 
-function RunTest({ test, before, onSave, onBack }) {
+export function RunTest({ test, before, onSave, onBack, doneLabel = "Back to tests", backLabel = "← All tests" }) {
   const [score, setScore] = useState(test.max ? Math.round(test.max / 2) : 5);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -87,7 +87,7 @@ function RunTest({ test, before, onSave, onBack }) {
         <span style={{ fontSize: "2.6rem" }} aria-hidden="true">{best ? "🏆" : "📈"}</span>
         <h2 style={h2}>{score}{test.max ? <span style={{ color: "rgba(240,232,216,0.5)" }}> / {test.max}</span> : null}</h2>
         <p style={{ ...body, margin: 0, maxWidth: "320px" }}>{message}</p>
-        <button type="button" onClick={onBack} style={{ ...primaryBtn, maxWidth: "260px" }}>Back to tests</button>
+        <button type="button" onClick={onBack} style={{ ...primaryBtn, maxWidth: "260px" }}>{doneLabel}</button>
       </div>
     );
   }
@@ -122,7 +122,7 @@ function RunTest({ test, before, onSave, onBack }) {
       <button type="button" onClick={save} disabled={saving} style={{ ...primaryBtn, opacity: saving ? 0.7 : 1 }}>
         {saving ? "Saving…" : "Save score"} <Icon name="arrow" size={18} strokeWidth={2.2} />
       </button>
-      <button type="button" onClick={onBack} style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer" }}>← All tests</button>
+      <button type="button" onClick={onBack} style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer" }}>{backLabel}</button>
     </div>
   );
 }

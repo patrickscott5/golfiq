@@ -5,7 +5,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { listPracticeSessions, listRounds, savePracticeSession } from "@/lib/db";
+import { listPracticeSessions, listRounds, listTestResults, savePracticeSession, saveTestResult } from "@/lib/db";
+import { RunTest } from "@/components/tests/TestsScreen";
+import { pickSessionTest, testSummary } from "@/lib/practiceTests";
 import { reviewCandidates } from "@/lib/reviewPicker";
 import { nextPlanSession } from "@/lib/planProgress";
 import { BALL_RANGES, defaultBallRange, sizeSession } from "@/lib/sessionMath";
@@ -53,10 +55,14 @@ function asBlockSession(planSession) {
 }
 
 export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoach }) {
-  const [stage, setStage] = useState("setup"); // setup | building | block | log | saved
+  const [stage, setStage] = useState("setup"); // setup | building | block | test | log | saved
   const [sessionType, setSessionType] = useState("plan");
   const [issue, setIssue] = useState("");
   const [rounds, setRounds] = useState([]);
+  const [testResults, setTestResults] = useState([]);
+  const [sessionTest, setSessionTest] = useState(null); // { id, name, score, max } once taken
+  const [chosenTest, setChosenTest] = useState(null); // picked when the session is built
+  const [testDismissed, setTestDismissed] = useState(false);
   const [reviewKey, setReviewKey] = useState(null); // null = the suggested one
   const [showAllReview, setShowAllReview] = useState(false);
   const [facilityIds, setFacilityIds] = useState([]);
@@ -76,6 +82,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
   useEffect(() => {
     listPracticeSessions().then(setHistory).catch(() => {});
     listRounds().then(setRounds).catch(() => {});
+    listTestResults().then(setTestResults).catch(() => {});
   }, []);
 
   const picked = FACILITIES.filter((f) => facilityIds.includes(f.id));
@@ -112,10 +119,20 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
     setStage("building");
     setNotice(null);
     const suggested = nextPlanSession(plan, history).session;
+    const args = { plan, answers, facilityIds, ballRange, minutes: todayMinutes, suggestedFocus: suggested?.focus, recent: history, sessionType, issue, reviewTarget: sessionType === "review" ? reviewTarget : null };
     try {
-      const built = await buildTodaySession({ plan, answers, facilityIds, ballRange, minutes: todayMinutes, suggestedFocus: suggested?.focus, recent: history, sessionType, issue, reviewTarget: sessionType === "review" ? reviewTarget : null });
+      // One automatic retry: a dropped connection or a reply cut short usually works the second time.
+      let built;
+      try {
+        built = await buildTodaySession(args);
+      } catch (first) {
+        console.warn("Session build failed, retrying:", first);
+        built = await buildTodaySession(args);
+      }
       setSession(built);
+      setChosenTest(pickSessionTest({ facilityIds, session: built, results: testResults }));
     } catch (e) {
+      console.error("Session build failed twice:", e);
       // Never leave a golfer at the range with nothing: fall back to the plan's next session.
       if (!suggested) {
         setNotice(`Couldn't build a session right now (${e.message}). Check your connection and try again.`);
@@ -123,12 +140,18 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
         return;
       }
       setSession(asBlockSession(suggested));
+      setChosenTest(pickSessionTest({ facilityIds, session: asBlockSession(suggested), results: testResults }));
       setSessionType("plan"); // what they'll actually do is the plan session, so log it as one
-      setNotice("Couldn't build a custom session just now, so here's the next session from your plan.");
+      setNotice(`Couldn't build a custom session just now (${e.message}), so here's the next session from your plan.`);
     }
     setBlockIndex(0);
     setStage("block");
   }
+
+  // One short test, matched to today's facilities and focus, is picked when the session is built
+  // (so saving a score can't swap it) and offered on the finish block, while there are balls left.
+  const offerTest = chosenTest;
+  const finishIndex = sized ? sized.blocks.map((b) => b.kind).lastIndexOf("finish") : -1; // -1: no finish block, no offer
 
   function startLog() {
     setDuration((d) => d || estimateDuration(sized, todayMinutes));
@@ -150,6 +173,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
         struggles,
         notes: "",
         source: "guided",
+        test: sessionTest,
         sessionType,
         issue: sessionType === "issue" ? issue.trim() : "",
         priority: session.priority || (sessionType === "review" ? reviewTarget?.priority || "" : ""),
@@ -321,6 +345,23 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
           {blockIndex === 0 && session.planNote && <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem", color: "rgba(196,160,80,0.9)", lineHeight: 1.5 }}>Your plan: {session.planNote}</p>}
         </div>
 
+        {blockIndex === finishIndex && offerTest && !sessionTest && !testDismissed && (
+          <div style={{ background: "rgba(196,160,80,0.08)", border: "1px solid rgba(196,160,80,0.3)", borderRadius: "14px", padding: "0.9rem 1rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+            <span style={label}>Or finish with a test · {offerTest.minutes} min</span>
+            <span style={{ fontSize: "1rem", fontWeight: 700, color: "var(--cream)" }}>{offerTest.name}</span>
+            <span style={{ fontSize: "0.85rem", color: "rgba(240,232,216,0.75)", lineHeight: 1.5 }}>
+              {offerTest.balls ? `Uses ${offerTest.balls} ${offerTest.area === "putting" ? "putts" : "balls"}` : "No set number of putts"}
+              {block.unit === "balls" ? ` · this block is about ${block.amount}` : ""}. A quick score on {offerTest.skill.toLowerCase()} shows whether today&apos;s work is sticking.
+            </span>
+            <div style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}>
+              <button type="button" onClick={() => setStage("test")} style={{ minHeight: "44px", padding: "0 1rem", borderRadius: "10px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>
+                Take the test instead
+              </button>
+              <button type="button" onClick={() => setTestDismissed(true)} style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer" }}>Not today</button>
+            </div>
+          </div>
+        )}
+
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.75rem" }}>
           {block.drills.map((d, i) => (
             <li key={i} style={{ background: block.kind === "main" ? "rgba(196,160,80,0.08)" : "rgba(255,255,255,0.04)", border: block.kind === "main" ? "1px solid rgba(196,160,80,0.3)" : "1px solid rgba(255,255,255,0.09)", borderRadius: "14px", padding: "1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
@@ -351,6 +392,19 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
     );
   }
 
+  // ── 3c. The test ──
+  if (stage === "test" && offerTest) {
+    return (
+      <RunTest test={offerTest} before={testSummary(testResults, offerTest.id)} doneLabel="Log my session" backLabel="← Back to the session"
+        onBack={() => (sessionTest ? startLog() : setStage("block"))}
+        onSave={async (score) => {
+          const saved = await saveTestResult({ testId: offerTest.id, score, max: offerTest.max });
+          setTestResults((r) => [...r, saved]);
+          setSessionTest({ id: offerTest.id, name: offerTest.name, score, max: offerTest.max });
+        }} />
+    );
+  }
+
   // ── 4. Log it ──
   if (stage === "log") {
     return (
@@ -358,7 +412,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
         <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
           <h2 style={h2}>Nice work. <em style={{ color: "var(--gold)" }}>How did it go?</em></h2>
           <p style={{ margin: 0, fontSize: "0.85rem", color: "rgba(240,232,216,0.7)", lineHeight: 1.5 }}>
-            {session.focus} · {picked.map((f) => f.label).join(" + ")}{hasBalls ? ` · ${ballRange?.label} balls` : ""}
+            {session.focus} · {picked.map((f) => f.label).join(" + ")}{hasBalls ? ` · ${ballRange?.label} balls` : ""}{sessionTest ? ` · ${sessionTest.name} ${sessionTest.score}${sessionTest.max ? `/${sessionTest.max}` : ""}` : ""}
           </p>
         </div>
 
