@@ -1,6 +1,6 @@
 "use client";
 // components/home/HomeScreen.js
-// The screen GolfIQ opens on: what to do today, quick actions, goal progress, this month's focus, recent activity.
+// The screen GolfIQ opens on: what to do today, quick actions, your top goal, recent activity. Built to scan, not read.
 
 import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
@@ -69,10 +69,9 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const target = goalNumber(scoringGoal);
   const toGo = avg !== null && target !== null ? avg - target : null;
 
-  // Top goal: the oldest active one (the golfer's first priority), with how many more there are.
-  const activeGoals = goals.filter((g) => g.status === "active");
-  const topGoal = activeGoals[0] || null;
-  const topProgress = topGoal ? goalProgress(topGoal, { rounds, officialIndex }) : null;
+  // The golfer's active goals, oldest (usually most important) first, each with its progress.
+  const activeGoals = goals.filter((g) => g.status === "active").map((g) => ({ goal: g, progress: goalProgress(g, { rounds, officialIndex }) }));
+  const topGoal = activeGoals[0]?.goal || null;
 
   const lastRound = rounds.at(-1);
   const lastPractice = sessions.at(-1);
@@ -104,17 +103,12 @@ export function HomeScreen({ user, plan, onTabChange }) {
             <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.65)", lineHeight: 1.5 }}>
               {[next.type, next.day ? `Planned for ${next.day}` : null].filter(Boolean).join(" · ")}
             </span>
-            {next.goal && <p style={{ margin: "0.25rem 0 0", fontSize: "0.88rem", color: "rgba(240,232,216,0.8)", lineHeight: 1.55 }}>{next.goal}</p>}
           </div>
 
           {sessionDrills(next).length > 0 && (
-            <div style={{ display: "flex", gap: "0.6rem", alignItems: "baseline", background: "rgba(0,0,0,0.15)", border: "1px solid rgba(196,160,80,0.2)", borderRadius: "10px", padding: "0.6rem 0.8rem" }}>
-              <span aria-hidden="true">🏌️</span>
-              <span style={{ display: "flex", flexDirection: "column", gap: "0.1rem" }}>
-                <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--gold)" }}>{sessionDrills(next).length} drills picked for you</span>
-                <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.75)" }}>{headlineDrills(next).map((d) => d.name).join(" → ")}</span>
-              </span>
-            </div>
+            <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.75)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <span style={{ color: "var(--gold)", fontWeight: 700 }}>🏌️ {sessionDrills(next).length} drills</span> · {headlineDrills(next).map((d) => d.name).join(" → ")}
+            </span>
           )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
@@ -122,7 +116,6 @@ export function HomeScreen({ user, plan, onTabChange }) {
               style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", minHeight: "52px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>
               Start session <Icon name="arrow" size={18} strokeWidth={2.2} />
             </button>
-            <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.55)", textAlign: "center" }}>Your coach fits it to where you&apos;re practicing and how many balls you have.</span>
             <button type="button" onClick={() => onTabChange("practice")}
               style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.65)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer" }}>
               Already practiced? Log it
@@ -136,43 +129,49 @@ export function HomeScreen({ user, plan, onTabChange }) {
         </section>
       )}
 
-      {/* Quick actions */}
-      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
+      {/* Quick actions: things already done get logged; live practice is Start session above */}
+      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
         {[
-          { id: "round", icon: "flag", label: "Log round" },
+          { id: "round", icon: "flag", label: "Log a round" },
           { id: "practice", icon: "practice", label: "Log practice" },
           { id: "tests", icon: "star", label: "Take a test" },
           { id: "chat", icon: "coach", label: "Ask coach" },
         ].map((a) => (
           <button key={a.id} type="button" onClick={() => onTabChange(a.id)}
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.5rem", padding: "1rem 0.5rem", minHeight: "84px", borderRadius: "16px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.09)", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}>
-            <span style={{ color: "var(--gold)" }}><Icon name={a.icon} size={26} strokeWidth={1.8} /></span>
+            style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0 0.85rem", minHeight: "52px", borderRadius: "14px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.09)", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "0.88rem", fontWeight: 600, cursor: "pointer", textAlign: "left" }}>
+            <span style={{ color: "var(--gold)", display: "flex" }}><Icon name={a.icon} size={20} strokeWidth={1.8} /></span>
             {a.label}
           </button>
         ))}
       </nav>
 
-      {/* Goal: the golfer's own top goal once they have one */}
-      {topGoal && (
-        <section aria-label="Your goal" style={{ ...card, display: "flex", flexDirection: "column", gap: "0.6rem", ...(topProgress.met ? { border: "1px solid rgba(111,207,151,0.35)" } : {}) }}>
+      {/* Goals: every active goal, a row each */}
+      {activeGoals.length > 0 && (
+        <section aria-label="Your goals" style={{ ...card, display: "flex", flexDirection: "column", gap: "0.2rem", paddingBottom: "0.6rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
-            <span style={eyebrow}>Your goal</span>
+            <span style={eyebrow}>Your goals</span>
             <button type="button" onClick={() => onTabChange("goals")} style={{ background: "none", border: "none", padding: 0, minHeight: "32px", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.78rem", color: "var(--gold)" }}>
-              {activeGoals.length > 1 ? `+${activeGoals.length - 1} more →` : "All goals →"}
+              Manage →
             </button>
           </div>
-          <span style={{ display: "flex", gap: "0.55rem", alignItems: "baseline" }}>
-            <span aria-hidden="true">{topProgress.met ? "✅" : GOAL_KINDS.find((k) => k.id === topGoal.kind)?.icon}</span>
-            <span style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", color: "var(--cream)", lineHeight: 1.35 }}>{topGoal.title}</span>
-          </span>
-          {(topProgress.fraction != null || topProgress.met) && (
-            <div aria-hidden="true" style={{ height: "6px", borderRadius: "3px", background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
-              <div style={{ width: `${Math.round((topProgress.met ? 1 : topProgress.fraction) * 100)}%`, height: "100%", background: topProgress.met ? "#6fcf97" : "linear-gradient(90deg, var(--gold-dim), var(--gold))" }} />
-            </div>
-          )}
-          <span style={{ fontSize: "0.8rem", color: topProgress.met ? "#6fcf97" : "rgba(240,232,216,0.65)" }}>
-            {topProgress.line}{topGoal.targetDate && topProgress.daysLeft != null && topProgress.daysLeft >= 0 && topGoal.kind !== "event" && !topProgress.met ? ` · ${topProgress.daysLeft} days left` : ""}
-          </span>
+          {activeGoals.map(({ goal, progress }, i) => (
+            <button key={goal.id} type="button" onClick={() => onTabChange("goals")}
+              style={{ background: "none", border: "none", borderTop: i ? "1px solid rgba(255,255,255,0.07)" : "none", padding: "0.65rem 0", display: "flex", flexDirection: "column", gap: "0.4rem", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-body)" }}>
+              <span style={{ display: "flex", gap: "0.55rem", alignItems: "baseline", width: "100%" }}>
+                <span aria-hidden="true">{progress.met ? "✅" : GOAL_KINDS.find((k) => k.id === goal.kind)?.icon}</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: "0.95rem", fontWeight: 600, color: "var(--cream)" }}>{goal.title}</span>
+                {goal.targetDate && progress.daysLeft != null && progress.daysLeft >= 0 && goal.kind !== "event" && !progress.met && (
+                  <span style={{ fontSize: "0.72rem", color: "rgba(240,232,216,0.55)", whiteSpace: "nowrap" }}>{progress.daysLeft}d left</span>
+                )}
+              </span>
+              {(progress.fraction != null || progress.met) && (
+                <span aria-hidden="true" style={{ display: "block", width: "100%", height: "5px", borderRadius: "3px", background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                  <span style={{ display: "block", width: `${Math.round((progress.met ? 1 : progress.fraction) * 100)}%`, height: "100%", background: progress.met ? "#6fcf97" : "linear-gradient(90deg, var(--gold-dim), var(--gold))" }} />
+                </span>
+              )}
+              <span style={{ fontSize: "0.78rem", color: progress.met ? "#6fcf97" : "rgba(240,232,216,0.62)" }}>{progress.line}</span>
+            </button>
+          ))}
         </section>
       )}
 
@@ -205,58 +204,36 @@ export function HomeScreen({ user, plan, onTabChange }) {
         </section>
       )}
 
-      {/* This month's focus */}
-      {plan?.round_goals?.one_thing && (
-        <section aria-label="This month's focus" style={{ background: "rgba(196,160,80,0.08)", border: "1px solid rgba(196,160,80,0.25)", borderRadius: "16px", padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-          <span style={{ ...eyebrow, color: "var(--gold)", display: "flex", alignItems: "center", gap: "0.45rem" }}>
-            <Icon name="star" size={14} strokeWidth={2} /> This month&apos;s focus
-          </span>
-          <p style={{ margin: 0, fontSize: "0.95rem", color: "var(--cream)", lineHeight: 1.55 }}>{plan.round_goals.one_thing}</p>
-          <button type="button" onClick={() => onTabChange("chat")}
-            style={{ alignSelf: "flex-start", background: "none", border: "none", padding: "0.25rem 0", minHeight: "44px", color: "var(--gold)", fontFamily: "var(--font-body)", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}>
-            Talk it through with your coach →
-          </button>
-        </section>
-      )}
-
-      {/* Recent activity */}
-      <section aria-label="Recent activity" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+      {/* Recent activity: one line each */}
+      <section aria-label="Recent activity" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
         <h3 style={{ ...eyebrow, margin: 0 }}>Recent</h3>
-        {loaded && !lastRound && !lastPractice && (
-          <div style={{ padding: "1.25rem 1rem", borderRadius: "14px", border: "1px dashed rgba(240,232,216,0.2)", textAlign: "center", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-            <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--cream)" }}>Nothing logged yet</span>
-            <span style={{ fontSize: "0.78rem", color: "rgba(240,232,216,0.6)" }}>Your rounds and practice sessions will show here.</span>
-          </div>
-        )}
-        {lastRound && (
-          <button type="button" onClick={() => onTabChange("progress")}
-            style={{ ...card, padding: "0.9rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", textAlign: "left", cursor: "pointer", color: "var(--cream)", fontFamily: "var(--font-body)" }}>
-            <span style={{ display: "flex", flexDirection: "column", gap: "0.2rem", minWidth: 0 }}>
-              <span style={{ fontSize: "0.92rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lastRound.course?.name || "Round"}</span>
-              <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.6)" }}>
-                {["Round", prettyDate(lastRound.date), lastRound.layout || (lastRound.tees?.name ? `${lastRound.tees.name} tees` : null)].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-            <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.1rem", flexShrink: 0 }}>
-              <span style={{ fontFamily: "var(--font-display)", fontSize: "1.35rem" }}>{lastRound.summary?.total ?? "—"}</span>
-              {typeof lastRound.summary?.vsPar === "number" && (
-                <span style={{ fontSize: "0.75rem", fontWeight: 600, color: lastRound.summary.vsPar > 0 ? "#e07b5a" : lastRound.summary.vsPar < 0 ? "#6fcf97" : "var(--gold)" }}>
-                  {lastRound.summary.vsPar === 0 ? "E" : lastRound.summary.vsPar > 0 ? `+${lastRound.summary.vsPar}` : lastRound.summary.vsPar}
+        {loaded && !lastRound && !lastPractice ? (
+          <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.6)" }}>Nothing logged yet. Your rounds and practice will show here.</span>
+        ) : (
+          <div style={{ ...card, padding: "0.2rem 1rem" }}>
+            {lastRound && (
+              <button type="button" onClick={() => onTabChange("progress")}
+                style={{ width: "100%", minHeight: "52px", background: "none", border: "none", padding: "0.5rem 0", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", color: "var(--cream)", fontFamily: "var(--font-body)", textAlign: "left", borderBottom: lastPractice ? "1px solid rgba(255,255,255,0.07)" : "none" }}>
+                <span style={{ color: "var(--gold)" }}><Icon name="flag" size={18} strokeWidth={1.8} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {lastRound.course?.name || "Round"} <span style={{ color: "rgba(240,232,216,0.55)" }}>· {prettyDate(lastRound.date)}</span>
                 </span>
-              )}
-            </span>
-          </button>
-        )}
-        {lastPractice && (
-          <div style={{ ...card, padding: "0.9rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
-            <span style={{ display: "flex", flexDirection: "column", gap: "0.2rem", minWidth: 0 }}>
-              <span style={{ fontSize: "0.92rem", fontWeight: 600, color: "var(--cream)" }}>{lastPractice.location || "Practice session"}</span>
-              <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.6)" }}>
-                {["Practice", prettyDate(lastPractice.date), lastPractice.duration].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-            {Array.isArray(lastPractice.focus) && lastPractice.focus.length > 0 && (
-              <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.7)", textAlign: "right", flexShrink: 0, maxWidth: "45%" }}>{lastPractice.focus.join(", ")}</span>
+                <span style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem" }}>{lastRound.summary?.total ?? "—"}</span>
+                {typeof lastRound.summary?.vsPar === "number" && (
+                  <span style={{ fontSize: "0.75rem", fontWeight: 600, minWidth: "2rem", textAlign: "right", color: lastRound.summary.vsPar > 0 ? "#e07b5a" : lastRound.summary.vsPar < 0 ? "#6fcf97" : "var(--gold)" }}>
+                    {lastRound.summary.vsPar === 0 ? "E" : lastRound.summary.vsPar > 0 ? `+${lastRound.summary.vsPar}` : lastRound.summary.vsPar}
+                  </span>
+                )}
+              </button>
+            )}
+            {lastPractice && (
+              <div style={{ minHeight: "52px", padding: "0.5rem 0", display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                <span style={{ color: "var(--gold)" }}><Icon name="practice" size={18} strokeWidth={1.8} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: "0.88rem", color: "var(--cream)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {(Array.isArray(lastPractice.focus) && lastPractice.focus[0]) || lastPractice.location || "Practice"} <span style={{ color: "rgba(240,232,216,0.55)" }}>· {prettyDate(lastPractice.date)}</span>
+                </span>
+                {lastPractice.test && <span style={{ fontSize: "0.75rem", color: "var(--gold)", whiteSpace: "nowrap" }}>Test {lastPractice.test.score}{lastPractice.test.max ? `/${lastPractice.test.max}` : ""}</span>}
+              </div>
             )}
           </div>
         )}
