@@ -4,12 +4,13 @@ import { extractCourseHoles, fetchCourseDetail, getTeeColor, holesForTee, teeYar
 
 export function TeeSelector({ course, onTeeSelected, onBack }) {
   const [tees, setTees] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // A manually entered course has no tees to fetch, so it never starts in the loading state.
+  const [loading, setLoading] = useState(!course._manual);
   const [manualMode, setManualMode] = useState(course._manual || false);
   const [courseHoles, setCourseHoles] = useState([]);
 
   useEffect(() => {
-    if (course._manual) { setLoading(false); return; }
+    if (course._manual) return;
     async function loadTees() {
       try {
         const courseId = course.id || course.course_id;

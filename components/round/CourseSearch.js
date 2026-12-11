@@ -121,7 +121,7 @@ export function CourseSearch({ onCourseSelected }) {
 
       <div style={{ marginTop: "1.5rem", paddingTop: "1.25rem", borderTop: "1px solid rgba(255,255,255,0.07)" }}>
         <p style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)", marginBottom: "0.75rem" }}>
-          Can't find your course? Enter manually:
+          Can&apos;t find your course? Enter manually:
         </p>
         <ManualCourseEntry onSubmit={onCourseSelected} />
       </div>
