@@ -91,9 +91,10 @@ export function QuickRecap({ courseData, onSave, onBack }) {
     setSaving(true);
     setSaveError(null);
     try {
-      await saveRound(recapRound({ courseData, holes, score, putts, fairways, greens, penalties }));
+      const round = recapRound({ courseData, holes, score, putts, fairways, greens, penalties });
+      await saveRound(round);
       setSaved(true);
-      onSave();
+      onSave(round);
     } catch {
       setSaveError("Couldn't save your round. Check your connection and try again.");
     } finally {

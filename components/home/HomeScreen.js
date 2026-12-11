@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { getProfile, listGoals, listPracticeSessions, listRounds, listTestResults } from "@/lib/db";
 import { GOAL_KINDS, goalProgress } from "@/lib/goals";
 import { headlineDrills, nextPlanSession, sessionDrills } from "@/lib/planProgress";
+import { clearDraft, draftSummary, loadDraft } from "@/lib/roundDraft";
 
 const card = {
   background: "rgba(255,255,255,0.04)",
@@ -44,6 +45,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const [goals, setGoals] = useState([]);
   const [officialIndex, setOfficialIndex] = useState(null);
   const [testResults, setTestResults] = useState([]);
+  const [roundDraft, setRoundDraft] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +58,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
       setTestResults(t);
       setLoaded(true);
     });
+    loadDraft().then((d) => { if (!cancelled && d?.holeState) setRoundDraft(d); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -90,6 +93,25 @@ export function HomeScreen({ user, plan, onTabChange }) {
           {greeting()}{firstName ? <>, <em style={{ color: "var(--gold)" }}>{firstName}</em></> : ""}
         </h1>
       </header>
+
+      {/* A round being played: never lose it */}
+      {roundDraft && (() => {
+        const d = draftSummary(roundDraft);
+        const vp = d.vsPar === 0 ? "E" : d.vsPar > 0 ? `+${d.vsPar}` : `${d.vsPar}`;
+        return (
+          <section aria-label="Round in progress" style={{ background: "rgba(196,160,80,0.1)", border: "1px solid var(--gold)", borderRadius: "16px", padding: "1rem 1.1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+            <span style={{ ...eyebrow, color: "var(--gold)" }}>Round in progress</span>
+            <span style={{ fontSize: "1rem", fontWeight: 700, color: "var(--cream)" }}>{d.course}</span>
+            <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.7)" }}>
+              {d.played} of {d.of} holes{d.played ? ` · ${d.total} (${vp})` : ""}{d.stale ? " · from more than a day ago: finish it with the holes you played, or discard it" : ""}
+            </span>
+            <div style={{ display: "flex", gap: "0.6rem" }}>
+              <button type="button" onClick={() => onTabChange("resume-round")} style={{ flex: 2, minHeight: "48px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>Resume round</button>
+              <button type="button" onClick={() => { clearDraft(); setRoundDraft(null); }} style={{ flex: 1, minHeight: "48px", borderRadius: "12px", border: "1px solid rgba(240,232,216,0.2)", background: "transparent", color: "rgba(240,232,216,0.75)", fontFamily: "var(--font-body)", cursor: "pointer" }}>Discard</button>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Today's session */}
       {next ? (

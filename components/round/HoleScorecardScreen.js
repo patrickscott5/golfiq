@@ -1,19 +1,28 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SCORECARD_CSS } from "@/components/round/scorecardStyles";
 import { buildHolesFromAPI } from "@/lib/courseData";
 import { computeGIR, pipClass, scoreLabel } from "@/lib/scoring";
 
-export function HoleScorecardScreen({ courseData, onFinishRound, onBack }) {
+export function HoleScorecardScreen({ courseData, onFinishRound, onBack, initialHoleState = null, initialCur = 0, onProgress }) {
   const holes = courseData._finalHoles || buildHolesFromAPI(courseData._holes, courseData.par);
   const tee = courseData._tee || {};
   const courseName = courseData._displayName || courseData.name || courseData.club_name || "Unknown Course";
   const teeColor = tee.color || "#9ca3af";
   const teeName = tee.name || "Unknown";
 
-  const initState = () => holes.map(() => ({ score: null, putts: null, fairway: null }));
+  // A resumed round starts where it left off; drops default to 0 on rounds saved before drops existed.
+  const initState = () => holes.map((_, i) => ({ score: null, putts: null, fairway: null, drops: 0, ...(initialHoleState?.[i] || {}) }));
   const [holeState, setHoleState] = useState(initState);
-  const [cur, setCur] = useState(0);
+  const [cur, setCur] = useState(Math.min(initialCur || 0, holes.length - 1));
+  const [confirmEnd, setConfirmEnd] = useState(false);
+
+  // Report every change so the round in progress is saved as the golfer plays (skip the first render).
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    onProgress?.({ holes, holeState, cur });
+  }, [holeState, cur]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cardKey, setCardKey] = useState(0);
 
   const h = holes[cur];
@@ -134,6 +143,22 @@ export function HoleScorecardScreen({ courseData, onFinishRound, onBack }) {
               </div>
             </div>
 
+            <div>
+              <span className="sc-section-label">Penalties / drops</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                <button type="button" aria-label={`Penalties or drops on this hole: ${s.drops || 0}. Tap to add one.`}
+                  onClick={() => updateCur({ drops: ((s.drops || 0) + 1) % 6 })}
+                  style={{ minWidth: "64px", minHeight: "48px", padding: "0 1rem", borderRadius: "12px", cursor: "pointer", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: "1rem",
+                    border: s.drops ? "1px solid #e07b5a" : "1px solid rgba(255,255,255,0.18)", background: s.drops ? "rgba(224,123,90,0.15)" : "rgba(255,255,255,0.04)", color: s.drops ? "#e07b5a" : "rgba(240,232,216,0.75)" }}>
+                  {s.drops ? `Drop ${s.drops}` : "+ Drop"}
+                </button>
+                {s.drops > 0 && (
+                  <button type="button" onClick={() => updateCur({ drops: 0 })} style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.55)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer" }}>Clear</button>
+                )}
+                <span style={{ fontSize: "0.75rem", color: "rgba(240,232,216,0.45)", fontFamily: "var(--font-body)" }}>Tap again for each one</span>
+              </div>
+            </div>
+
             <div className="sc-gir-row">
               <span className="sc-gir-label">Green in Regulation (GIR)</span>
               <span className={`sc-gir-badge ${gir === null ? "sc-gir-no" : gir ? "sc-gir-yes" : "sc-gir-no"}`}>
@@ -148,6 +173,26 @@ export function HoleScorecardScreen({ courseData, onFinishRound, onBack }) {
                 {cur === holes.length - 1 ? "Finish Round ✓" : "Next Hole →"}
               </button>
             </div>
+
+            {cur < holes.length - 1 && (confirmEnd ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.75rem", borderRadius: "12px", border: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.15)" }}>
+                <span style={{ fontSize: "0.85rem", color: "var(--cream)", fontFamily: "var(--font-body)" }}>
+                  {played.length ? `End the round after ${played.length} hole${played.length === 1 ? "" : "s"}?` : "No holes scored yet. Leave this round?"}
+                </span>
+                <div style={{ display: "flex", gap: "0.5rem" }}>
+                  <button type="button" onClick={() => (played.length ? onFinishRound({ courseData, holes, holeState }) : onBack())}
+                    style={{ flex: 1, minHeight: "44px", borderRadius: "10px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>
+                    {played.length ? "End & review" : "Leave"}
+                  </button>
+                  <button type="button" onClick={() => setConfirmEnd(false)} style={{ flex: 1, minHeight: "44px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.15)", background: "transparent", color: "rgba(240,232,216,0.8)", fontFamily: "var(--font-body)", cursor: "pointer" }}>Keep playing</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirmEnd(true)} style={{ alignSelf: "center", background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.55)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer" }}>
+                End round early
+              </button>
+            ))}
+            <span style={{ textAlign: "center", fontSize: "0.72rem", color: "rgba(240,232,216,0.4)", fontFamily: "var(--font-body)" }}>Saved as you go. Leave anytime and resume from Home.</span>
           </div>
         </div>
       </div>

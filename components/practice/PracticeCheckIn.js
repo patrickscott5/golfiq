@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
 import { savePracticeSession } from "@/lib/db";
+import { PostLogFeedback } from "@/components/coach/PostLogFeedback";
 
-export function PracticeCheckIn({ plan, onBack, onComplete }) {
+export function PracticeCheckIn({ plan, onBack, onComplete, onAskCoach }) {
   const [step, setStep] = useState(0);
   const [data, setData] = useState({ locations: [], duration: "", focus: [], drills: [], feel: "", wins: "", struggles: "", notes: "" });
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [savedItem, setSavedItem] = useState(null);
 
   async function handleSubmit() {
     if (saving) return;
@@ -16,7 +18,9 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
     try {
       const { locations, ...rest } = data;
       // Same shape as guided sessions: one readable location string plus the list.
-      await savePracticeSession({ ...rest, location: locations.join(" + "), facilities: locations, source: "manual" });
+      const details = { ...rest, location: locations.join(" + "), facilities: locations, source: "manual" };
+      await savePracticeSession(details);
+      setSavedItem(details);
       setSubmitted(true);
     } catch (e) {
       setSaveError("Couldn't save your session. Check your connection and try again.");
@@ -91,9 +95,9 @@ export function PracticeCheckIn({ plan, onBack, onComplete }) {
       <div style={{ textAlign: "center", animation: "fadeSlideIn 0.4s ease forwards", padding: "2rem 0" }}>
         <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>✅</div>
         <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.6rem", fontWeight: "400", color: "var(--cream)", marginBottom: "0.75rem" }}>Session logged!</h2>
-        <p style={{ color: "var(--cream-dim)", fontFamily: "var(--font-body)", fontSize: "0.9rem", lineHeight: "1.6", marginBottom: "2rem" }}>
-          Nice work getting out there. Keep stacking sessions — consistency is everything.
-        </p>
+        <div style={{ marginBottom: "1.5rem" }}>
+          {savedItem && <PostLogFeedback kind="practice" item={savedItem} plan={plan} onAskCoach={onAskCoach} />}
+        </div>
         <button onClick={onBack} style={{ padding: "0.875rem 2.5rem", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", border: "none", borderRadius: "8px", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: "700", cursor: "pointer" }}>
           Back to Home
         </button>

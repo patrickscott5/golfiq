@@ -124,7 +124,7 @@ export function ProgressScreen({ onTabChange }) {
     </div>
   );
 
-  const recentRounds = [...rounds].reverse().slice(0, 8);
+  const recentRounds = [...rounds].reverse().slice(0, 5);
   const vsParColor = (vp) => vp > 0 ? "#e07b5a" : vp < 0 ? "#4caf7d" : "var(--gold)";
 
   return (
@@ -252,6 +252,13 @@ export function ProgressScreen({ onTabChange }) {
           );
         })}
       </div>
+
+      {onTabChange && (
+        <button type="button" onClick={() => onTabChange("stats")}
+          style={{ width: "100%", marginTop: "0.75rem", minHeight: "48px", background: "none", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "10px", color: "var(--cream)", fontFamily: "var(--font-body)", fontSize: "0.88rem", fontWeight: 600, cursor: "pointer" }}>
+          View all rounds & stats{rounds.length > 5 ? ` (${rounds.length})` : ""} →
+        </button>
+      )}
 
       {onTabChange && (
         <button onClick={() => onTabChange("round")}

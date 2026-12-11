@@ -16,6 +16,7 @@ import { ProgressBar } from "@/components/quiz/QuizControls";
 import { LoadingScreen, QuizScreen, ReviewScreen } from "@/components/quiz/QuizScreens";
 import { RoundCheckIn } from "@/components/round/RoundCheckIn";
 import { TestsScreen } from "@/components/tests/TestsScreen";
+import { StatsScreen } from "@/components/stats/StatsScreen";
 import { generatePlan } from "@/lib/planGeneration";
 import { ALL_QUESTIONS, QUIZ } from "@/lib/quizData";
 import { getActivePlan, migrateLocalPlan, retireActivePlans, savePlan, updatePlanAnswers } from "@/lib/db";
@@ -66,9 +67,12 @@ export default function GolfQuiz() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("home");
   const [planTab, setPlanTab] = useState("priorities"); // which My Plan tab opens (Home's goal links open Goals)
+  const [resumeRound, setResumeRound] = useState(false); // Home's "Resume" opens the scorecard directly
   // "goals" is a shortcut to My Plan on its Goals tab; anything else is a bottom-bar tab.
   const goTo = (tab) => {
+    setResumeRound(tab === "resume-round");
     if (tab === "goals") { setPlanTab("goals"); setActiveTab("plan"); }
+    else if (tab === "resume-round") setActiveTab("round");
     else { setPlanTab("priorities"); setActiveTab(tab); }
   };
   const [showAvailability, setShowAvailability] = useState(false);
@@ -149,6 +153,7 @@ export default function GolfQuiz() {
     home: "Today",
     session: "Practice Session",
     tests: "Practice Tests",
+    stats: "Stats",
     plan: "Your Improvement Plan",
     practice: "Log Practice",
     round: "Log a Round",
@@ -277,10 +282,11 @@ export default function GolfQuiz() {
                 {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} initialTab={planTab} />}
                 {activeTab === "tests" && <TestsScreen answers={answers} />}
                 {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
-                {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} />}
-                {activeTab === "round" && <RoundCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("progress")} />}
+                {activeTab === "practice" && <PracticeCheckIn plan={plan} onBack={() => setActiveTab("home")} onComplete={() => setActiveTab("home")} onAskCoach={() => setActiveTab("chat")} />}
+                {activeTab === "round" && <RoundCheckIn key={resumeRound ? "resume" : "new"} resume={resumeRound} plan={plan} onBack={() => goTo("home")} onComplete={() => goTo("progress")} onAskCoach={() => goTo("chat")} />}
                 {activeTab === "chat" && <ChatScreen plan={plan} />}
-                {activeTab === "progress" && <ProgressScreen onTabChange={setActiveTab} />}
+                {activeTab === "progress" && <ProgressScreen onTabChange={goTo} />}
+                {activeTab === "stats" && <StatsScreen onBack={() => goTo("progress")} />}
                 {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} answers={answers} onSaveDetails={handleSaveDetails} />}
               </>
             )}

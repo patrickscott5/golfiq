@@ -47,7 +47,7 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
       layout: courseData._layout || null,
       holes: holeState.map((s, i) => ({
         number: holes[i].number ?? i + 1, par: holes[i].par, yards: holes[i].yards, hcp: holes[i].hcp,
-        score: s.score, putts: s.putts, fairway: s.fairway,
+        score: s.score, putts: s.putts, fairway: s.fairway, drops: s.drops || 0,
         gir: computeGIR(s, holes[i]),
         fir: holes[i].par !== 3 ? s.fairway === "fairway" : null,
       })),
@@ -55,6 +55,8 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
         total: totalScore, vsPar, putts: totalPutts,
         gir: girDenom > 0 ? `${girCount}/${girDenom}` : null,
         fir: firDenom > 0 ? `${firCount}/${firDenom}` : null,
+        // Drops count as penalty strokes, the same stat the quick recap records.
+        penalties: played.reduce((a, s) => a + (s.drops || 0), 0),
         holesPlayed: played.length, ...breakdown,
       },
     };
@@ -67,7 +69,7 @@ export function RoundSummary({ courseData, holes, holeState, onSave, onBackToSco
     }
     setSaving(false);
     setSaved(true);
-    onSave();
+    onSave(roundData);
   }
 
   if (saved) {

@@ -14,13 +14,15 @@ export function HoleCountSelector({ courseData, siblings = [], onConfirm, onBack
   const sumPar = holes => holes.reduce((a, h) => a + (h.par || 0), 0);
   const sumYards = holes => holes.reduce((a, h) => a + (h.yards || 0), 0);
 
-  // Course rating and slope only apply to the layout they were measured for. Two nines combine as
-  // rating = sum of both, slope = average; a front or back 9 of an 18-hole course has no rating here.
+  // Course rating and slope are measured for a layout. Two nines combine as rating = sum of both,
+  // slope = average. A front or back 9 of an 18-hole course uses half the 18-hole rating at the same
+  // slope (the usual estimate), so 9-hole rounds still count toward the handicap estimate.
+  const half = (r) => (r ? Math.round((r / 2) * 10) / 10 : null);
   const options = [];
   if (base.length >= 18) {
     options.push({ key: "18", label: "18 holes", sub: "Full round", holes: base.slice(0, 18), layout: null, rating: tee.rating, slope: tee.slope });
-    options.push({ key: "f9", label: "Front 9", sub: "Holes 1–9", holes: base.slice(0, 9), layout: "Front 9", rating: null, slope: null });
-    options.push({ key: "b9", label: "Back 9", sub: "Holes 10–18", holes: base.slice(9, 18), layout: "Back 9", rating: null, slope: null });
+    options.push({ key: "f9", label: "Front 9", sub: "Holes 1–9", holes: base.slice(0, 9), layout: "Front 9", rating: half(tee.rating), slope: tee.slope || null });
+    options.push({ key: "b9", label: "Back 9", sub: "Holes 10–18", holes: base.slice(9, 18), layout: "Back 9", rating: half(tee.rating), slope: tee.slope || null });
   } else {
     options.push({ key: "9", label: "9 holes", sub: thisNine ? `${thisNine.label} nine` : "Once around", holes: base, layout: thisNine ? `${thisNine.label} nine` : "9 holes", rating: tee.rating, slope: tee.slope });
     const pairs = thisNine ? siblings.map(s => ({ sib: s, other: nineInfo(s.name) })).filter(p => p.other) : [];

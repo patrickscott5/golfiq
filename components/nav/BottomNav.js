@@ -12,7 +12,7 @@ const TABS = [
 
 export function BottomNav({ activeTab, onTabChange }) {
   // Logging screens belong to Home, so Home stays highlighted while you're on them.
-  const current = ["round", "practice", "session", "tests"].includes(activeTab) ? "home" : activeTab;
+  const current = ["round", "practice", "session", "tests"].includes(activeTab) ? "home" : activeTab === "stats" ? "progress" : activeTab;
   return (
     <nav aria-label="Main" style={{
       position: "fixed", bottom: 0, left: 0, right: 0,

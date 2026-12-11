@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { listPracticeSessions, listRounds, listTestResults, savePracticeSession, saveTestResult } from "@/lib/db";
 import { RunTest } from "@/components/tests/TestsScreen";
+import { PostLogFeedback } from "@/components/coach/PostLogFeedback";
 import { pickSessionTest, testSummary } from "@/lib/practiceTests";
 import { reviewCandidates } from "@/lib/reviewPicker";
 import { nextPlanSession } from "@/lib/planProgress";
@@ -78,6 +79,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
   const [struggles, setStruggles] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [savedItem, setSavedItem] = useState(null); // what was saved, for the coach's feedback
 
   useEffect(() => {
     listPracticeSessions().then(setHistory).catch(() => {});
@@ -163,7 +165,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
     setSaving(true);
     setSaveError(null);
     try {
-      await savePracticeSession({
+      const details = {
         location: picked.map((f) => f.log).filter((v, i, a) => a.indexOf(v) === i).join(" + ") || "Practice",
         duration,
         focus: [session.focus],
@@ -180,7 +182,9 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
         facilities: picked.map((f) => f.label),
         ballRange: hasBalls ? ballRange?.label : null,
         blocks: sized.blocks.map((b) => ({ kind: b.kind, name: b.name, unit: b.unit, amount: b.amount })),
-      });
+      };
+      await savePracticeSession(details);
+      setSavedItem(details);
       setHistory((h) => [...h, { sessionType, issue, focus: [session.focus], date: new Date().toISOString().slice(0, 10) }]);
       setStage("saved");
     } catch {
@@ -463,6 +467,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
       <span style={{ color: "var(--gold)" }}><Icon name="practice" size={44} strokeWidth={1.6} /></span>
       <h2 style={h2}>Session logged</h2>
       <p style={{ margin: 0, fontSize: "0.9rem", color: "rgba(240,232,216,0.7)", lineHeight: 1.6, maxWidth: "320px" }}>{savedText}</p>
+      {savedItem && <PostLogFeedback kind="practice" item={savedItem} plan={plan} onAskCoach={onAskCoach} />}
       {issuesLately >= 2 && onAskCoach && (
         <div style={{ background: "rgba(196,160,80,0.08)", border: "1px solid rgba(196,160,80,0.3)", borderRadius: "14px", padding: "1rem", maxWidth: "340px", display: "flex", flexDirection: "column", gap: "0.6rem", textAlign: "left" }}>
           <span style={{ fontSize: "0.9rem", color: "var(--cream)", lineHeight: 1.5 }}>
