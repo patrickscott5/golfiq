@@ -5,7 +5,8 @@
 import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { getProfile, listGoals, listPracticeSessions, listRounds, listTestResults } from "@/lib/db";
+import { getPlanReview, getProfile, listGoals, listPracticeSessions, listRounds, listTestResults, savePlanReview } from "@/lib/db";
+import { reviewDue, reviewReasons } from "@/lib/planReview";
 import { GOAL_KINDS, goalProgress } from "@/lib/goals";
 import { headlineDrills, nextPlanSession, sessionDrills } from "@/lib/planProgress";
 import { clearDraft, draftSummary, loadDraft } from "@/lib/roundDraft";
@@ -38,7 +39,7 @@ function goalNumber(text) {
   return m ? Number(m[1]) : null;
 }
 
-export function HomeScreen({ user, plan, onTabChange }) {
+export function HomeScreen({ user, plan, planId, planCreatedAt, onTabChange, onStartReview }) {
   const [rounds, setRounds] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -46,6 +47,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const [officialIndex, setOfficialIndex] = useState(null);
   const [testResults, setTestResults] = useState([]);
   const [roundDraft, setRoundDraft] = useState(null);
+  const [review, setReview] = useState(null); // { reasons, finishedMonth } when a monthly review is waiting
 
   useEffect(() => {
     let cancelled = false;
@@ -59,8 +61,24 @@ export function HomeScreen({ user, plan, onTabChange }) {
       setLoaded(true);
     });
     loadDraft().then((d) => { if (!cancelled && d?.holeState) setRoundDraft(d); }).catch(() => {});
+
+    // Monthly review: once a 4-week block ends, look back over it. Suggest an update only if the
+    // month earned one; otherwise quietly mark the month as reviewed and keep the plan.
+    if (planId && planCreatedAt) {
+      Promise.all([getPlanReview().catch(() => null), listRounds().catch(() => []), listPracticeSessions().catch(() => []),
+        listGoals().catch(() => []), listTestResults().catch(() => []), getProfile().catch(() => null)])
+        .then(([rev, r, s, g, t, p]) => {
+          if (cancelled) return;
+          const due = reviewDue({ planId, planCreatedAt, review: rev });
+          if (!due.due) return;
+          const finishedMonth = (plan?.revision?.roadmapMonth || 1) + due.reviewMonth - 1;
+          const reasons = reviewReasons({ plan, rounds: r, practice: s, goals: g, testResults: t, officialIndex: p?.officialIndex ?? null, windowStart: due.windowStart, windowEnd: due.windowEnd, reviewMonth: finishedMonth });
+          if (reasons.length) setReview({ reasons, finishedMonth, reviewMonth: due.reviewMonth });
+          else savePlanReview({ planId, month: due.reviewMonth, decided: "nothing-to-change", at: new Date().toISOString().slice(0, 10) }).catch(() => {});
+        });
+    }
     return () => { cancelled = true; };
-  }, []);
+  }, [plan, planId, planCreatedAt]);
 
   // ── Next session: sessions slide forward instead of piling up.
   // It's the next one in the plan after however many practices were logged since Monday.
@@ -93,6 +111,20 @@ export function HomeScreen({ user, plan, onTabChange }) {
           {greeting()}{firstName ? <>, <em style={{ color: "var(--gold)" }}>{firstName}</em></> : ""}
         </h1>
       </header>
+
+      {/* Monthly review, only when the month earned a change */}
+      {review && (
+        <section aria-label="Monthly plan review" style={{ background: "rgba(196,160,80,0.1)", border: "1px solid rgba(196,160,80,0.45)", borderRadius: "16px", padding: "1rem 1.1rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+          <span style={{ ...eyebrow, color: "var(--gold)" }}>Month {review.finishedMonth} review</span>
+          <span style={{ fontSize: "1rem", fontWeight: 700, color: "var(--cream)" }}>{review.reasons.length} thing{review.reasons.length === 1 ? "" : "s"} worth adjusting in your plan</span>
+          <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.7)", lineHeight: 1.5 }}>{review.reasons[0].text}{review.reasons.length > 1 ? ` · +${review.reasons.length - 1} more` : ""}</span>
+          <div style={{ display: "flex", gap: "0.6rem" }}>
+            <button type="button" onClick={() => onStartReview?.({ reasons: review.reasons, finishedMonth: review.finishedMonth })} style={{ flex: 2, minHeight: "48px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, var(--gold-dim), var(--gold))", color: "var(--green-deep)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>Review</button>
+            <button type="button" onClick={() => { const until = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10); savePlanReview({ planId, month: 0, snoozeUntil: until }).catch(() => {}); setReview(null); }}
+              style={{ flex: 1, minHeight: "48px", borderRadius: "12px", border: "1px solid rgba(240,232,216,0.2)", background: "transparent", color: "rgba(240,232,216,0.75)", fontFamily: "var(--font-body)", cursor: "pointer" }}>Not now</button>
+          </div>
+        </section>
+      )}
 
       {/* A round being played: never lose it */}
       {roundDraft && (() => {

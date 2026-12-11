@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Tag } from "@/components/plan/PlanParts";
 import { GoalsPanel } from "@/components/plan/GoalsPanel";
+import { WhatChanged } from "@/components/plan/PlanReview";
 import { SessionBlocks } from "@/components/plan/SessionBlocks";
 import { Icon } from "@/components/ui/Icon";
 import { sessionDrills } from "@/lib/planProgress";
@@ -62,7 +63,9 @@ function Expandable({ title, sub, right, children, highlight }) {
 
 export function PlanResults({ plan, answers, onRetake, onUpdateAvailability, onShowOverview, onGoHome, initialTab = "priorities" }) {
   const [tab, setTab] = useState(initialTab);
+  const [showChanges, setShowChanges] = useState(false);
   const { priorities = [], schedule = {}, round_goals = {}, mental_game = {}, checkin, roadmap } = plan;
+  if (showChanges && plan.revision) return <WhatChanged revision={plan.revision} onContinue={() => setShowChanges(false)} />;
   const sessions = schedule.sessions || [];
   // How many of this week's sessions work on each priority (by tag, else by matching words).
   const sessionsFor = (area) => sessions.filter((s) => priorityFor({ priority: s.priority, focus: [s.focus, ...(s.blocks || []).map((b) => b?.name)] }, priorities) === area).length;
@@ -199,7 +202,7 @@ export function PlanResults({ plan, answers, onRetake, onUpdateAvailability, onS
       )}
 
       <div style={{ display: "flex", justifyContent: "center", gap: "1.25rem", flexWrap: "wrap" }}>
-        {[["Coach's overview", onShowOverview], ["Update availability", onUpdateAvailability], ["Retake quiz", onRetake]].filter(([, fn]) => fn).map(([label, fn]) => (
+        {[...(plan.revision ? [["What changed this month", () => setShowChanges(true)]] : []), ["Coach's overview", onShowOverview], ["Update availability", onUpdateAvailability], ["Retake quiz", onRetake]].filter(([, fn]) => fn).map(([label, fn]) => (
           <button key={label} type="button" onClick={fn} style={{ background: "none", border: "none", minHeight: "44px", color: "rgba(240,232,216,0.6)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>
             {label}
           </button>

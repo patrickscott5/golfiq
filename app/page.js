@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/nav/BottomNav";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { PlanOverview } from "@/components/plan/PlanOverview";
 import { PlanResults } from "@/components/plan/PlanResults";
+import { PlanReview } from "@/components/plan/PlanReview";
 import { PracticeCheckIn } from "@/components/practice/PracticeCheckIn";
 import { PracticeSession } from "@/components/practice/PracticeSession";
 import { AvailabilityModal } from "@/components/profile/AvailabilityModal";
@@ -29,6 +30,8 @@ export default function GolfQuiz() {
   const [qIndex, setQIndex] = useState(0);
   const [plan, setPlan] = useState(null);
   const [planId, setPlanId] = useState(null);
+  const [planCreatedAt, setPlanCreatedAt] = useState(null); // monthly reviews count from here
+  const [reviewCtx, setReviewCtx] = useState(null); // { reasons, finishedMonth } while a review is open
   const [bootError, setBootError] = useState(false);
   const [planSaveError, setPlanSaveError] = useState(null);
 
@@ -44,6 +47,7 @@ export default function GolfQuiz() {
         if (active?.plan) {
           setPlan(active.plan);
           setPlanId(active.id);
+          setPlanCreatedAt(active.createdAt || null);
           setAnswers(active.answers || {});
           setStage("plan");
         } else {
@@ -60,6 +64,7 @@ export default function GolfQuiz() {
     setPlanSaveError(null);
     try {
       setPlanId(await savePlan(newPlan, newAnswers));
+      setPlanCreatedAt(new Date().toISOString());
     } catch (e) {
       setPlanSaveError("Your plan was created but couldn't be saved to your account. It will be lost if you sign out — check your connection and regenerate it.");
     }
@@ -154,6 +159,7 @@ export default function GolfQuiz() {
     session: "Practice Session",
     tests: "Practice Tests",
     stats: "Stats",
+    review: "Monthly Review",
     plan: "Your Improvement Plan",
     practice: "Log Practice",
     round: "Log a Round",
@@ -278,7 +284,15 @@ export default function GolfQuiz() {
                     {planSaveError}
                   </div>
                 )}
-                {activeTab === "home" && <HomeScreen user={user} plan={plan} onTabChange={goTo} />}
+                {activeTab === "home" && <HomeScreen user={user} plan={plan} planId={planId} planCreatedAt={planCreatedAt} onTabChange={goTo}
+                  onStartReview={(ctx) => { setReviewCtx(ctx); setActiveTab("review"); }} />}
+                {activeTab === "review" && reviewCtx && (
+                  <PlanReview plan={plan} planId={planId} answers={answers} reasons={reviewCtx.reasons} finishedMonth={reviewCtx.finishedMonth}
+                    onApplied={(next, id) => { setPlan(next); setPlanId(id); setPlanCreatedAt(new Date().toISOString()); }}
+                    onUndone={(restored) => { setPlan(restored.plan); setPlanId(restored.id); setPlanCreatedAt(restored.createdAt || null); setReviewCtx(null); goTo("plan"); }}
+                    onClose={() => { setReviewCtx(null); goTo("plan"); }} />
+                )}
+
                 {activeTab === "plan" && <PlanResults plan={plan} answers={answers} onRetake={handleRetake} onUpdateAvailability={() => setShowAvailability(true)} onShowOverview={() => setStage("overview")} onGoHome={() => setActiveTab("home")} initialTab={planTab} />}
                 {activeTab === "tests" && <TestsScreen answers={answers} />}
                 {activeTab === "session" && <PracticeSession plan={plan} answers={answers} onDone={() => setActiveTab("home")} onLogManually={() => setActiveTab("practice")} onAskCoach={() => setActiveTab("chat")} />}
@@ -287,7 +301,8 @@ export default function GolfQuiz() {
                 {activeTab === "chat" && <ChatScreen plan={plan} />}
                 {activeTab === "progress" && <ProgressScreen onTabChange={goTo} />}
                 {activeTab === "stats" && <StatsScreen onBack={() => goTo("progress")} />}
-                {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} answers={answers} onSaveDetails={handleSaveDetails} />}
+                {activeTab === "profile" && <ProfileScreen user={user} onSignOut={signOut} answers={answers} onSaveDetails={handleSaveDetails}
+                  plan={plan} onRunReview={(ctx) => { setReviewCtx(ctx); setActiveTab("review"); }} />}
               </>
             )}
           </div>

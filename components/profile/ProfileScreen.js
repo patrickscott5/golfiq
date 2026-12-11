@@ -2,8 +2,46 @@
 import { useState } from "react";
 import { updateUserAttributes } from "aws-amplify/auth";
 import { GolferDetails } from "@/components/profile/GolferDetails";
+import { getProfile, listGoals, listPracticeSessions, listRounds, listTestResults } from "@/lib/db";
+import { reviewReasons } from "@/lib/planReview";
 
-export function ProfileScreen({ user, onSignOut, answers, onSaveDetails }) {
+// Testing only (local development, never in production builds): run the monthly review now over
+// the last 4 weeks instead of waiting for the month to end.
+function DevReviewButton({ plan, onRunReview }) {
+  const [state, setState] = useState(null); // null | "checking" | { none: true }
+  if (process.env.NODE_ENV === "production" || !onRunReview || !plan) return null;
+  async function run(force = false) {
+    setState("checking");
+    const [rounds, practice, goals, testResults, profile] = await Promise.all([
+      listRounds().catch(() => []), listPracticeSessions().catch(() => []), listGoals().catch(() => []),
+      listTestResults().catch(() => []), getProfile().catch(() => null),
+    ]);
+    const end = new Date(Date.now() + 86400000), start = new Date(Date.now() - 28 * 86400000);
+    const finishedMonth = plan?.revision?.roadmapMonth || 1;
+    let reasons = reviewReasons({ plan, rounds, practice, goals, testResults, officialIndex: profile?.officialIndex ?? null,
+      windowStart: start.toISOString().slice(0, 10), windowEnd: end.toISOString().slice(0, 10), reviewMonth: finishedMonth });
+    if (!reasons.length && force) reasons = [{ type: "test", text: "Testing the monthly review (no real reasons this month)" }];
+    if (!reasons.length) { setState({ none: true }); return; }
+    setState(null);
+    onRunReview({ reasons, finishedMonth });
+  }
+  return (
+    <div style={{ border: "1px dashed rgba(240,232,216,0.25)", borderRadius: "12px", padding: "1rem", marginBottom: "1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      <span style={{ fontSize: "0.65rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(240,232,216,0.5)", fontFamily: "var(--font-body)" }}>Testing (local only)</span>
+      <button type="button" onClick={() => run(false)} disabled={state === "checking"} style={{ minHeight: "44px", borderRadius: "10px", border: "1px solid var(--gold)", background: "rgba(196,160,80,0.1)", color: "var(--gold)", fontFamily: "var(--font-body)", fontWeight: 700, cursor: "pointer" }}>
+        {state === "checking" ? "Checking your month…" : "Run monthly review now"}
+      </button>
+      {state?.none && (
+        <span style={{ fontSize: "0.82rem", color: "rgba(240,232,216,0.7)", fontFamily: "var(--font-body)", lineHeight: 1.5 }}>
+          Nothing in the last 4 weeks earned a change, so a real review wouldn&apos;t prompt you.{" "}
+          <button type="button" onClick={() => run(true)} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontFamily: "var(--font-body)", fontSize: "0.82rem", cursor: "pointer", textDecoration: "underline" }}>Run it anyway</button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ProfileScreen({ user, onSignOut, answers, onSaveDetails, plan, onRunReview }) {
   const [editing, setEditing] = useState(false);
   const [nameValue, setNameValue] = useState(user?.name || "");
   const [saving, setSaving] = useState(false);
@@ -100,6 +138,8 @@ export function ProfileScreen({ user, onSignOut, answers, onSaveDetails }) {
           Upgrade options — including unlimited rounds, advanced analytics, and custom coaching — are coming soon.
         </p>
       </div>
+
+      <DevReviewButton plan={plan} onRunReview={onRunReview} />
 
       {/* Sign out */}
       <button onClick={onSignOut} style={{ width: "100%", padding: "0.875rem", background: "transparent", border: "1px solid rgba(240,232,216,0.12)", borderRadius: "10px", color: "rgba(240,232,216,0.45)", fontFamily: "var(--font-body)", fontSize: "0.85rem", cursor: "pointer", letterSpacing: "0.05em", marginTop: "0.5rem", transition: "border-color 0.18s, color 0.18s" }}

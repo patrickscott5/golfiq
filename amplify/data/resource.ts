@@ -22,6 +22,8 @@ const schema = a.schema({
       officialIndexDate: a.date(),
       // A hole-by-hole round being played right now, saved as the golfer goes so nothing is lost.
       roundInProgress: a.json(),
+      // Monthly plan review bookkeeping: { planId, month, decided: "updated" | "kept", at, snoozeUntil }.
+      planReview: a.json(),
       // Read-only owner: a golfer can't reassign their records to someone else.
       owner: a.string().authorization((allow) => [allow.owner().to(['read', 'delete'])]),
     })
