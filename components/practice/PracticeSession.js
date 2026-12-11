@@ -99,7 +99,7 @@ export function PracticeSession({ plan, answers, onDone, onLogManually, onAskCoa
   const block = sized?.blocks[blockIndex];
 
   const typeInfo = SESSION_TYPES.find((t) => t.id === sessionType);
-  const candidates = useMemo(() => reviewCandidates({ plan, practiceSessions: history, rounds }), [plan, history, rounds]);
+  const candidates = useMemo(() => reviewCandidates({ plan, practiceSessions: history, rounds, testResults }), [plan, history, rounds, testResults]);
   const reviewTarget = candidates.find((c) => c.key === reviewKey) || candidates[0] || null;
   const needsIssue = sessionType === "issue" && !issue.trim();
   const canBuild = picked.length > 0 && !needsIssue;

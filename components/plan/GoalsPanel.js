@@ -3,7 +3,8 @@
 // "Your goals" on My Plan → Goals: goals the golfer sets, tracked from their rounds where possible.
 
 import { useEffect, useState } from "react";
-import { deleteGoal, getProfile, listGoals, listRounds, saveGoal, updateGoal } from "@/lib/db";
+import { deleteGoal, getProfile, listGoals, listRounds, listTestResults, saveGoal, updateGoal } from "@/lib/db";
+import { PRACTICE_TESTS } from "@/lib/practiceTests";
 import { GOAL_KINDS, SKILL_LEVELS, STATS, baselineFor, defaultTitle, goalProgress, suggestedScoreGoal } from "@/lib/goals";
 
 const eyebrow = { fontSize: "0.68rem", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--gold)", fontFamily: "var(--font-body)", fontWeight: 600 };
@@ -34,6 +35,8 @@ function AddGoal({ onSave, onCancel, preset }) {
   const [score, setScore] = useState(preset?.details?.score ?? "");
   const [holes, setHoles] = useState(preset?.details?.holes ?? 18);
   const [stat, setStat] = useState("putts");
+  const [testId, setTestId] = useState(PRACTICE_TESTS[0].id);
+  const test = PRACTICE_TESTS.find((t) => t.id === testId);
   const [target, setTarget] = useState("");
   const [title, setTitle] = useState(preset?.title || "");
   const [titleEdited, setTitleEdited] = useState(Boolean(preset?.title));
@@ -41,13 +44,14 @@ function AddGoal({ onSave, onCancel, preset }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  const details = kind === "score" ? { score: Number(score), holes } : kind === "stat" ? { stat, target: Number(target) } : kind === "handicap" ? { target: Number(target) } : kind === "skill" ? { level: 0 } : {};
+  const details = kind === "score" ? { score: Number(score), holes } : kind === "stat" ? { stat, target: Number(target) } : kind === "test" ? { testId, target: Number(target) } : kind === "handicap" ? { target: Number(target) } : kind === "skill" ? { level: 0 } : {};
   const autoTitle = defaultTitle(kind, details);
-  const shownTitle = titleEdited ? title : (["score", "stat", "handicap"].includes(kind) && (score || target) ? autoTitle : title);
+  const shownTitle = titleEdited ? title : (["score", "stat", "handicap", "test"].includes(kind) && (score || target) ? autoTitle : title);
   const valid =
     (kind === "score" && Number(score) >= (holes === 9 ? 27 : 54) && Number(score) <= (holes === 9 ? 70 : 140)) ||
     (kind === "stat" && Number(target) > 0 && (STATS[stat].unit !== "%" || Number(target) <= 100)) ||
     (kind === "handicap" && target !== "" && Number(target) >= -10 && Number(target) <= 54) ||
+    (kind === "test" && Number(target) > 0 && (!test.max || Number(target) <= test.max)) ||
     (kind === "event" && shownTitle.trim() && date) ||
     (kind === "skill" && shownTitle.trim());
 
@@ -89,6 +93,18 @@ function AddGoal({ onSave, onCancel, preset }) {
             <span style={body}>{STATS[stat].better === "lower" ? "At most" : "At least"}</span>
             <input type="number" inputMode="decimal" aria-label="Target" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={stat === "putts" ? "32" : stat === "penalties" ? "2" : "50"} style={{ ...input, width: "5.5rem" }} />
             <span style={dim}>{STATS[stat].unit === "%" ? "%, averaged over your last 5 rounds" : "a round, averaged over your last 5"}</span>
+          </div>
+        </>
+      )}
+      {kind === "test" && (
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+            {PRACTICE_TESTS.map((t) => <button key={t.id} type="button" aria-pressed={testId === t.id} onClick={() => setTestId(t.id)} style={chip(testId === t.id)}>{t.name}</button>)}
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <span style={body}>Score at least</span>
+            <input type="number" inputMode="numeric" aria-label="Target score" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={test.max ? String(Math.ceil(test.max * 0.7)) : "20"} style={{ ...input, width: "5.5rem" }} />
+            {test.max && <span style={dim}>of {test.max}</span>}
           </div>
         </>
       )}
@@ -167,20 +183,21 @@ export function GoalsPanel({ plan }) {
   const [goals, setGoals] = useState(null); // null = loading
   const [rounds, setRounds] = useState([]);
   const [officialIndex, setOfficialIndex] = useState(null);
+  const [testResults, setTestResults] = useState([]);
   const [adding, setAdding] = useState(null); // null | {} | preset
   const [loadError, setLoadError] = useState(false);
   const [showDone, setShowDone] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listGoals(), listRounds(), getProfile().catch(() => null)])
-      .then(([g, r, p]) => { if (!cancelled) { setGoals(g); setRounds(r); setOfficialIndex(p?.officialIndex ?? null); } })
+    Promise.all([listGoals(), listRounds(), getProfile().catch(() => null), listTestResults().catch(() => [])])
+      .then(([g, r, p, t]) => { if (!cancelled) { setGoals(g); setRounds(r); setOfficialIndex(p?.officialIndex ?? null); setTestResults(t); } })
       .catch(() => { if (!cancelled) { setLoadError(true); setGoals([]); } });
     return () => { cancelled = true; };
   }, []);
 
   async function add(goal) {
-    const baseline = baselineFor(goal.kind, goal.details, { rounds, officialIndex });
+    const baseline = baselineFor(goal.kind, goal.details, { rounds, officialIndex, testResults });
     const saved = await saveGoal({ ...goal, details: { ...goal.details, ...baseline } });
     setGoals((g) => [...g, saved]);
     setAdding(null);
@@ -196,7 +213,7 @@ export function GoalsPanel({ plan }) {
 
   if (goals === null) return <div style={{ ...card, padding: "1rem", ...dim }}>Loading your goals…</div>;
 
-  const withProgress = goals.filter((g) => g.status !== "archived").map((g) => ({ goal: g, progress: goalProgress(g, { rounds, officialIndex }) }));
+  const withProgress = goals.filter((g) => g.status !== "archived").map((g) => ({ goal: g, progress: goalProgress(g, { rounds, officialIndex, testResults }) }));
   const active = withProgress.filter((x) => x.goal.status !== "done");
   const done = withProgress.filter((x) => x.goal.status === "done");
   const suggestion = goals.length === 0 ? suggestedScoreGoal(plan) : null;

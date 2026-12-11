@@ -3,7 +3,8 @@ import { useState, useEffect, useRef } from "react";
 import { askClaude } from "@/lib/claude";
 import { handicapIndex } from "@/lib/handicap";
 import { goalsForCoach, parseGoalProposal, baselineFor } from "@/lib/goals";
-import { getProfile, listGoals, saveGoal, addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
+import { PRACTICE_TESTS, testSummary } from "@/lib/practiceTests";
+import { getProfile, listGoals, listTestResults, saveGoal, addCoachMessage, listCoachMessages, listPracticeSessions, listRounds, migrateLocalChat } from "@/lib/db";
 
 export function ChatScreen({ plan }) {
   const [messages, setMessages] = useState([]);
@@ -16,6 +17,7 @@ export function ChatScreen({ plan }) {
   const [officialIndex, setOfficialIndex] = useState(null);
   const [allRounds, setAllRounds] = useState([]);
   const [goals, setGoals] = useState([]);
+  const [testResults, setTestResults] = useState([]);
   const [savingGoal, setSavingGoal] = useState(null); // message ts being saved
   const [goalError, setGoalError] = useState(null);
   const [recentSessions, setRecentSessions] = useState([]);
@@ -40,6 +42,7 @@ export function ChatScreen({ plan }) {
     }).catch(() => {});
     listPracticeSessions().then((list) => { if (!cancelled) setRecentSessions(list.slice(-10)); }).catch(() => {});
     listGoals().then((g) => { if (!cancelled) setGoals(g); }).catch(() => {});
+    listTestResults().then((t) => { if (!cancelled) setTestResults(t); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -50,7 +53,7 @@ export function ChatScreen({ plan }) {
     setSavingGoal(ts);
     setGoalError(null);
     try {
-      const baseline = baselineFor(goal.kind, goal.details, { rounds: allRounds, officialIndex });
+      const baseline = baselineFor(goal.kind, goal.details, { rounds: allRounds, officialIndex, testResults });
       const saved = await saveGoal({ ...goal, details: { ...goal.details, ...baseline }, source: "coach" });
       setGoals((g) => [...g, saved]);
     } catch {
@@ -125,6 +128,7 @@ Kinds and details:
 - stat: {"stat": "putts" | "penalties" | "gir" | "fir", "target": number}. putts and penalties are per round (lower is better); gir and fir are percentages (higher is better).
 - handicap: {"target": number}
 - event: {} and a "targetDate" is required (a tournament, trip or match they want to be ready for)
+- test: {"testId": one of ${PRACTICE_TESTS.map((t) => `"${t.id}"`).join(", ")}, "target": score to reach}. For a practice-test benchmark, e.g. 12 of 15 on the short-putt ladder.
 - skill: {} with the skill in their own words as the title (e.g. "Hit driver with confidence on tight holes")
 "targetDate" is "YYYY-MM-DD" only if they gave a timeframe, otherwise null. Today is ${new Date().toISOString().slice(0, 10)}. Only propose when they've expressed something they want to achieve; never on every message.
 
@@ -137,7 +141,10 @@ ${sessionContext}
 ${roundContext}${handicapLine}
 
 THEIR GOALS:
-${goalsForCoach(goals, { rounds: allRounds, officialIndex })}
+${goalsForCoach(goals, { rounds: allRounds, officialIndex, testResults })}
+
+THEIR PRACTICE TESTS (benchmark scores; trend compares the last 3 results with the 3 before):
+${PRACTICE_TESTS.map((t) => ({ t, s: testSummary(testResults, t.id) })).filter((x) => x.s.count).map(({ t, s }) => `- ${t.name} (${t.skill}): last ${s.last}${t.max ? `/${t.max}` : ""}, best ${s.best}, ${s.count} results${s.trend ? `, trending ${s.trend}` : ""}`).join("\n") || "None taken yet."}
 ---
 
 Remember: you are their coach, not a generic chatbot. Everything you say should feel like it was written specifically for this player's game.`;

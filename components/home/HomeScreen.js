@@ -5,7 +5,7 @@
 import { lengthOf } from "@/lib/roundStats";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { getProfile, listGoals, listPracticeSessions, listRounds } from "@/lib/db";
+import { getProfile, listGoals, listPracticeSessions, listRounds, listTestResults } from "@/lib/db";
 import { GOAL_KINDS, goalProgress } from "@/lib/goals";
 import { headlineDrills, nextPlanSession, sessionDrills } from "@/lib/planProgress";
 
@@ -43,15 +43,17 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const [loaded, setLoaded] = useState(false);
   const [goals, setGoals] = useState([]);
   const [officialIndex, setOfficialIndex] = useState(null);
+  const [testResults, setTestResults] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listRounds().catch(() => []), listPracticeSessions().catch(() => []), listGoals().catch(() => []), getProfile().catch(() => null)]).then(([r, s, g, p]) => {
+    Promise.all([listRounds().catch(() => []), listPracticeSessions().catch(() => []), listGoals().catch(() => []), getProfile().catch(() => null), listTestResults().catch(() => [])]).then(([r, s, g, p, t]) => {
       if (cancelled) return;
       setRounds(r);
       setSessions(s);
       setGoals(g);
       setOfficialIndex(p?.officialIndex ?? null);
+      setTestResults(t);
       setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -70,7 +72,7 @@ export function HomeScreen({ user, plan, onTabChange }) {
   const toGo = avg !== null && target !== null ? avg - target : null;
 
   // The golfer's active goals, oldest (usually most important) first, each with its progress.
-  const activeGoals = goals.filter((g) => g.status === "active").map((g) => ({ goal: g, progress: goalProgress(g, { rounds, officialIndex }) }));
+  const activeGoals = goals.filter((g) => g.status === "active").map((g) => ({ goal: g, progress: goalProgress(g, { rounds, officialIndex, testResults }) }));
   const topGoal = activeGoals[0]?.goal || null;
 
   const lastRound = rounds.at(-1);
